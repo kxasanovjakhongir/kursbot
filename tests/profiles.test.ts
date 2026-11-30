@@ -159,7 +159,7 @@ describe.skipIf(!enabled)("test foydalanuvchi profillari va chegaraviy holatlar"
     await bot.handleUpdate(text({ id: 7109, first_name: "John", language_code: "en" }, "/start"));
     await bot.handleUpdate(text({ id: 7108, first_name: "Ivan", language_code: "ru" }, "/start"));
     expect(sentTo(7109).join("\n")).toMatch(/phone/i);
-    expect(sentTo(7108).join("\n")).toMatch(/телефон/i);
+    expect(sentTo(7108).join("\n")).toMatch(/Отправить номер/);
   });
 
   it("o'chirilgan foydalanuvchi: yozuvi bazadan o'chsa, keyingi tugmada qayta yaratiladi (qulamaydi)", async () => {

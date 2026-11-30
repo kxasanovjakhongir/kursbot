@@ -45,7 +45,7 @@ export const TEXT_GROUPS: TextGroup[] = [
       welcome_phone_generic: { title: "Telefon so'rash (oddiy /start)" },
       link_welcome: { title: "Kampaniya havolasi orqali kelganda" },
       link_unavailable: { title: "Havola noto'g'ri yoki eskirgan" },
-      phone_hint: { title: "Raqam o'rniga boshqa matn yozilganda (tugma yoki yozib yuborish)" },
+      phone_hint: { title: "Raqam o'rniga boshqa matn yozilganda" },
       phone_own_only: { title: "Faqat o'z raqamini yuborish kerak" },
       phone_saved: { title: "Raqam saqlandi" },
       phone_update_prompt: { title: "Raqamni yangilash taklifi" },

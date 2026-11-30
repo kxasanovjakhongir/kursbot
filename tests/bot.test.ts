@@ -189,7 +189,7 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     await send(text("/start"));
     const user = await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } });
     expect(user.firstName).toBe("Aziz");
-    expect(textOf(lastScreen())).toContain("raqamingizni yozib yuboring");
+    expect(textOf(lastScreen())).toContain("«📱 Raqamni yuborish» tugmasini bosing");
     expect(buttons(lastScreen())[0].text).toBe(uz.phone_button);
     // Raqam tugmasi doim ko'rinadi, ostida «Darsliklar» va «Yordam»
     const kb = lastScreen().payload.reply_markup as { is_persistent?: boolean; one_time_keyboard?: boolean };
@@ -342,7 +342,7 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     await send(text("/start qd"));
     calls = [];
     await send(text("salom, video qani?"));
-    expect(textOf(lastScreen())).toContain("yozib yuboring");
+    expect(textOf(lastScreen())).toContain("tugmasini bosing");
     expect((await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } })).phone).toBeNull();
     await send(text("88 842 00 82"));
     const user = await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } });

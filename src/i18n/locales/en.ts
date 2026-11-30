@@ -4,13 +4,13 @@ export const en: Messages = {
   welcome: "Hello, {ism}! 👋\n\nWelcome to the textbook bot.\nChoose a section from the menu below 👇",
   welcome_back: "Welcome back, {ism}! 👋\n\nChoose a section from the menu below 👇",
   welcome_phone:
-    "Hello, {ism}! 👋\n\n🎬 To get the <b>{mahsulot}</b> video, tap <b>«📱 Share phone number»</b> below.\n\nOr type your number, e.g. <b>90 123 45 67</b>\n\n<i>🔒 Your number is used only to contact you about your purchase.</i>",
+    "Hello, {ism}! 👋\n\n🎬 To get the <b>{mahsulot}</b> video, tap <b>«📱 Share phone number»</b> below.\n\n<i>🔒 Your number is used only to contact you about your purchase.</i>",
   link_welcome: "👋 {ism}, welcome to <b>{mahsulot}</b>!\n\nDetails are below. All textbooks are in «📚 Textbooks».",
   link_unavailable: "⚠️ This link is invalid or expired. Have a look at all textbooks 👇",
   welcome_phone_generic:
-    "Hello, {ism}! 👋\n\nTo continue, tap <b>«📱 Share phone number»</b> below or type your number, e.g. <b>90 123 45 67</b>\n\n<i>🔒 Your number is used only to contact you about your purchase.</i>",
+    "Hello, {ism}! 👋\n\nTo continue, tap <b>«📱 Share phone number»</b> below.\n\n<i>🔒 Your number is used only to contact you about your purchase.</i>",
   phone_button: "📱 Share phone number",
-  phone_hint: "📱 To continue, tap <b>«📱 Share phone number»</b> below or type your number, e.g. <b>90 123 45 67</b>",
+  phone_hint: "📱 To continue, tap <b>«📱 Share phone number»</b> below 👇",
   phone_own_only: "Please share <b>your own</b> number using the button below 👇",
   phone_saved: "✅ Thank you! Your number has been saved.",
   phone_update_prompt: "📱 Tap the button below to share your new number.",

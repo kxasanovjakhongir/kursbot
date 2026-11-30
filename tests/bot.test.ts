@@ -189,7 +189,7 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     await send(text("/start"));
     const user = await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } });
     expect(user.firstName).toBe("Aziz");
-    expect(textOf(lastScreen())).toContain("«📱 Raqamni yuborish» tugmasini bosing");
+    expect(textOf(lastScreen())).toContain("Raqamni yuborish»</b> tugmasini bosing");
     expect(buttons(lastScreen())[0].text).toBe(uz.phone_button);
     // Raqam tugmasi doim ko'rinadi, ostida «Darsliklar» va «Yordam»
     const kb = lastScreen().payload.reply_markup as { is_persistent?: boolean; one_time_keyboard?: boolean };

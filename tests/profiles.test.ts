@@ -88,7 +88,7 @@ describe.skipIf(!enabled)("test foydalanuvchi profillari va chegaraviy holatlar"
     const u = { id: 7101, first_name: "Yangi", language_code: "uz" };
     await bot.handleUpdate(text(u, "/start"));
     expect(await prisma.user.findUnique({ where: { telegramId: 7101n } })).not.toBeNull();
-    expect(sentTo(7101).join("\n")).toMatch(/telefon/i);
+    expect(sentTo(7101).join("\n")).toMatch(/Raqamni yuborish/);
   });
 
   it("9. to'liq bo'lmagan ma'lumot (telefonsiz) — sotib olishga urinsa buyurtma ochilmaydi, telefon so'raladi", async () => {
@@ -149,9 +149,9 @@ describe.skipIf(!enabled)("test foydalanuvchi profillari va chegaraviy holatlar"
   it("til: yangi foydalanuvchiga standart til (sozlama); o'zi tanlagan til (ru/en) hurmat qilinadi", async () => {
     // Loyiha qarori: Telegram language_code emas, admin paneldagi standart til (uz) — foydalanuvchi keyin o'zi tanlaydi
     await bot.handleUpdate(text({ id: 7109, first_name: "John", language_code: "en" }, "/start"));
-    expect(sentTo(7109).join("\n")).toMatch(/telefon/i);
+    expect(sentTo(7109).join("\n")).toMatch(/Raqamni yuborish/);
     await bot.handleUpdate(text({ id: 7110, first_name: "X", language_code: "zz" }, "/start"));
-    expect(sentTo(7110).join("\n")).toMatch(/telefon/i);
+    expect(sentTo(7110).join("\n")).toMatch(/Raqamni yuborish/);
 
     await prisma.user.update({ where: { telegramId: 7109n }, data: { language: "en" } });
     await prisma.user.create({ data: { telegramId: 7108n, firstName: "Ivan", language: "ru" } });

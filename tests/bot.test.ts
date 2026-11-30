@@ -189,8 +189,13 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     await send(text("/start"));
     const user = await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } });
     expect(user.firstName).toBe("Aziz");
-    expect(textOf(lastScreen())).toContain("telefon raqamingizni yuboring");
+    expect(textOf(lastScreen())).toContain("raqamingizni yozib yuboring");
     expect(buttons(lastScreen())[0].text).toBe(uz.phone_button);
+    // Raqam tugmasi doim ko'rinadi, ostida «Darsliklar» va «Yordam»
+    const kb = lastScreen().payload.reply_markup as { is_persistent?: boolean; one_time_keyboard?: boolean };
+    expect(kb.is_persistent).toBe(true);
+    expect(kb.one_time_keyboard).toBeUndefined();
+    expect(buttons(lastScreen()).map((b) => b.text)).toEqual([uz.phone_button, uz.menu_products, uz.menu_help]);
 
     calls = [];
     await send(contact("+998 90 123 45 67"));
@@ -331,6 +336,21 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     await send(contact("+998901234567"));
     expect(hasButton(lastScreen(), "p:4b")).toBe(false);
     expect(await prisma.event.count({ where: { name: "product_view", payload: { path: ["product"], equals: "qd" } } })).toBe(1);
+  });
+
+  it("raqamni qo'lda yozish: qabul qilinadi va o'sha kurs ko'rsatiladi; raqamga o'xshamagan matn — ko'rsatma", async () => {
+    await send(text("/start qd"));
+    calls = [];
+    await send(text("salom, video qani?"));
+    expect(textOf(lastScreen())).toContain("yozib yuboring");
+    expect((await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } })).phone).toBeNull();
+    await send(text("88 842 00 82"));
+    const user = await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } });
+    expect(user.phone).toBe("+998888420082");
+    expect(await prisma.event.count({ where: { name: "product_view", payload: { path: ["product"], equals: "qd" } } })).toBe(1);
+    // Raqami bor odamning raqamga o'xshash xabari raqamni o'zgartirmaydi
+    await send(text("+998 90 111 22 33"));
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).phone).toBe("+998888420082");
   });
 
   it("to'lov havolasi (start=tolov-<kod>): telefon so'raladi, keyin darhol to'lov oynasi", async () => {

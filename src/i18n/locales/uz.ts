@@ -8,12 +8,13 @@ export const uz = {
     "Assalomu alaykum, {ism}! 👋\n\nDarsliklar botiga xush kelibsiz.\nKerakli bo'limni pastdagi menyudan tanlang 👇",
   welcome_back: "Qaytganingizdan xursandmiz, {ism}! 👋\n\nKerakli bo'limni pastdagi menyudan tanlang 👇",
   welcome_phone:
-    "Assalomu alaykum, {ism}! 👋\n\n<b>{mahsulot}</b> haqida to'liq ma'lumot olish uchun pastdagi tugma orqali telefon raqamingizni yuboring.\n\n<i>🔒 Raqamingiz faqat xarid bo'yicha bog'lanish uchun ishlatiladi.</i>",
+    "Assalomu alaykum, {ism}! 👋\n\n🎬 <b>{mahsulot}</b> videosini olish uchun pastdagi <b>«📱 Raqamni yuborish»</b> tugmasini bosing.\n\nYoki raqamingizni yozib yuboring, masalan: <b>90 123 45 67</b>\n\n<i>🔒 Raqamingiz faqat xarid bo'yicha bog'lanish uchun ishlatiladi.</i>",
   link_welcome: "👋 {ism}, <b>{mahsulot}</b> darsligiga xush kelibsiz!\n\nQuyida darslik haqida batafsil ma'lumot. Barcha darsliklarni «📚 Darsliklar» bo'limida ko'rishingiz mumkin.",
   link_unavailable: "⚠️ Bu havola noto'g'ri yoki eskirgan. Barcha darsliklar bilan tanishib chiqing 👇",
   welcome_phone_generic:
-    "Assalomu alaykum, {ism}! 👋\n\nDavom etish uchun pastdagi tugma orqali telefon raqamingizni yuboring.\n\n<i>🔒 Raqamingiz faqat xarid bo'yicha bog'lanish uchun ishlatiladi.</i>",
+    "Assalomu alaykum, {ism}! 👋\n\nDavom etish uchun pastdagi <b>«📱 Raqamni yuborish»</b> tugmasini bosing yoki raqamingizni yozib yuboring, masalan: <b>90 123 45 67</b>\n\n<i>🔒 Raqamingiz faqat xarid bo'yicha bog'lanish uchun ishlatiladi.</i>",
   phone_button: "📱 Raqamni yuborish",
+  phone_hint: "📱 Davom etish uchun pastdagi <b>«📱 Raqamni yuborish»</b> tugmasini bosing yoki raqamingizni yozib yuboring, masalan: <b>90 123 45 67</b>",
   phone_own_only: "Iltimos, pastdagi tugma orqali <b>o'z</b> raqamingizni yuboring 👇",
   phone_saved: "✅ Rahmat! Raqamingiz saqlandi.",
   phone_update_prompt: "📱 Yangi raqamni yuborish uchun pastdagi tugmani bosing.",

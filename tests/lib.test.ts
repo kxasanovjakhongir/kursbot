@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Api, InlineKeyboard, Keyboard } from "grammy";
 import { EMPTY_TEXT_PLACEHOLDER, installEmptyTextGuard } from "../src/bot/emptyText";
 import { parseStartPayload } from "../src/lib/deeplink";
-import { normalizePhone } from "../src/lib/phone";
+import { normalizePhone, parseTypedPhone } from "../src/lib/phone";
 import { formatSum, formatShortDateTime, isWorkingTime, maskCard, formatPhone } from "../src/lib/format";
 import { canTransition, TRANSITIONS } from "../src/services/orders";
 import { fill } from "../src/services/texts";
@@ -44,6 +44,15 @@ describe("telefon (TZ 5.2)", () => {
     expect(normalizePhone("998901234567")).toEqual({ phone: "+998901234567", isForeign: false });
     expect(normalizePhone("+998 90 123-45-67")).toEqual({ phone: "+998901234567", isForeign: false });
     expect(normalizePhone("901234567")).toEqual({ phone: "+998901234567", isForeign: false });
+  });
+  it("qo'lda yozilgan raqam: faqat O'zbekiston formati, boshqa matn — null", () => {
+    expect(parseTypedPhone("88 842 00 82")).toBe("+998888420082");
+    expect(parseTypedPhone(" +998 (90) 123-45-67 ")).toBe("+998901234567");
+    expect(parseTypedPhone("901234567")).toBe("+998901234567");
+    expect(parseTypedPhone("salom 901234567")).toBeNull();
+    expect(parseTypedPhone("12345")).toBeNull();
+    expect(parseTypedPhone("+7 916 123 45 67")).toBeNull();
+    expect(parseTypedPhone("📚 Darsliklar")).toBeNull();
   });
   it("chet el raqami xorijiy deb belgilanadi", () => {
     expect(normalizePhone("79161234567")).toEqual({ phone: "+79161234567", isForeign: true });

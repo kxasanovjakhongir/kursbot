@@ -112,8 +112,8 @@ export function createBot(token: string, options: CreateBotOptions = {}): Bot<Bo
     }
     const user = ctx.user!;
     if (!user.phone) {
-      // Qo'lda yozilgan raqam qabul qilinmaydi (TZ 5.2)
-      await ctx.reply(await ctx.t("phone_own_only"), { parse_mode: "HTML", reply_markup: phoneKeyboard(ctx.lang) });
+      // Raqamga o'xshamagan matn (raqam yozilgan bo'lsa customer.ts uni allaqachon qabul qilgan)
+      await ctx.reply(await ctx.t("phone_hint"), { parse_mode: "HTML", reply_markup: phoneKeyboard(ctx.lang) });
       return;
     }
     const open = await listOpenOrders(user.id);

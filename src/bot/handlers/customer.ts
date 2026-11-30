@@ -9,7 +9,7 @@ import { CB, COURSE_SECTIONS, ID_RE, PAGE_RE } from "../ui/callbacks";
 import { render, renderNew } from "../ui/render";
 import { allLabels, joinParts } from "../../i18n";
 import { parseStartPayload } from "../../lib/deeplink";
-import { normalizePhone } from "../../lib/phone";
+import { normalizePhone, parseTypedPhone } from "../../lib/phone";
 import { recordStart, setPhone, setLastProduct, displayName, markBlocked } from "../../services/users";
 import { hasCourseAccess, isBlockedError, isUnavailableFileError, lessonPosition, sendLesson } from "../../services/lessons";
 import { checkOwnership, getActiveProduct, getViewableProduct } from "../../services/products";
@@ -195,18 +195,12 @@ pm.command("start", async (ctx) => {
 });
 
 // ---------- 5.2. Telefon raqami ----------
-pm.on("message:contact", async (ctx) => {
-  const contact = ctx.message.contact;
-  // Faqat o'z kontakti qabul qilinadi
-  if (contact.user_id !== ctx.from.id) {
-    await ctx.reply(await ctx.t("phone_own_only"), { parse_mode: "HTML", reply_markup: phoneKeyboard(ctx.lang, !!ctx.user!.phone) });
-    return;
-  }
+/** Raqam qabul qilindi (tugma orqali yoki qo'lda yozilgan): saqlanadi, CRM'ga lid, keyin o'sha kurs videosi */
+async function savePhone(ctx: BotContext, phone: string, isForeign: boolean, typed: boolean): Promise<void> {
   const hadPhone = !!ctx.user!.phone;
-  const { phone, isForeign } = normalizePhone(contact.phone_number);
   const user = await setPhone(ctx.user!.id, phone, isForeign);
   ctx.user = user;
-  await trackEvent(user.id, "phone", { foreign: isForeign, update: hadPhone });
+  await trackEvent(user.id, "phone", { foreign: isForeign, update: hadPhone, typed });
   // CRM'ga lid (fon rejimida — CRM sekin yoki ishlamasa ham foydalanuvchi kutmaydi), qaysi kurs orqali kelgani bilan
   const product = await getActiveProduct(user.lastProduct);
   void sendLeadToCrm(user, { yonalish: product ? crmCourseName(product.title) : null });
@@ -219,14 +213,34 @@ pm.on("message:contact", async (ctx) => {
   }
   await ctx.reply(await ctx.t("phone_saved"), { parse_mode: "HTML", reply_markup: mainMenu(ctx.lang, ctx.role) });
   // To'lov havolasi orqali kelgan — darhol to'lov oynasi
-  if (product && pendingPurchase.take(ctx.from.id) === product.code) await startPurchase(ctx, product);
+  if (product && pendingPurchase.take(ctx.from!.id) === product.code) await startPurchase(ctx, product);
   else if (product) await presentProduct(ctx, product);
   else await showCatalog(ctx);
+}
+
+pm.on("message:contact", async (ctx) => {
+  const contact = ctx.message.contact;
+  // Faqat o'z kontakti qabul qilinadi
+  if (contact.user_id !== ctx.from.id) {
+    await ctx.reply(await ctx.t("phone_own_only"), { parse_mode: "HTML", reply_markup: phoneKeyboard(ctx.lang, !!ctx.user!.phone) });
+    return;
+  }
+  const { phone, isForeign } = normalizePhone(contact.phone_number);
+  await savePhone(ctx, phone, isForeign, false);
+});
+
+// Ro'yxatdan o'tmagan odam raqamini tugma o'rniga yozib yuborsa ("88 842 00 82") — u ham qabul qilinadi
+pm.on("message:text", async (ctx, next) => {
+  if (ctx.user!.phone) return next();
+  const phone = parseTypedPhone(ctx.message.text);
+  if (!phone) return next();
+  await savePhone(ctx, phone, false, true);
 });
 
 // ---------- Darsliklar ----------
 pm.hears(allLabels("menu_products"), async (ctx) => {
-  if (!ctx.user!.phone) return askPhone(ctx, null);
+  // Reklamadan kelgan (raqam bermagan) odam — o'sha kurs bilan raqam so'raladi
+  if (!ctx.user!.phone) return askPhone(ctx, await getActiveProduct(ctx.user!.lastProduct));
   await showCatalog(ctx);
 });
 

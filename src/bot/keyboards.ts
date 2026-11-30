@@ -18,11 +18,15 @@ export function mainMenu(lang: Lang, role: Role = "user"): Keyboard {
   return kb.resized().persistent();
 }
 
-/** Telefon so'rash. withCancel — profildan raqam yangilashda "Bekor qilish" ham chiqadi */
+/**
+ * Telefon so'rash. Ro'yxatdan o'tmagan odamga — doim ko'rinib turadigan (persistent) klaviatura: raqam tugmasi va
+ * ostida «Darsliklar» / «Yordam» (reklamadan kelganlar tugmani yig'ilib qolgani uchun ko'rmay, linkni qayta-qayta
+ * bosardi). withCancel — profildan raqam yangilashda: raqam tugmasi va «Bekor qilish».
+ */
 export function phoneKeyboard(lang: Lang, withCancel = false): Keyboard {
   const kb = new Keyboard().requestContact(label(lang, "phone_button"));
-  if (withCancel) kb.row().text(label(lang, "btn_cancel"));
-  return kb.resized().oneTime();
+  if (withCancel) return kb.row().text(label(lang, "btn_cancel")).resized().oneTime();
+  return kb.row().text(label(lang, "menu_products")).text(label(lang, "menu_help")).resized().persistent();
 }
 
 /** name — kurs nomi formatlovchisi (courseNameFormatter) */

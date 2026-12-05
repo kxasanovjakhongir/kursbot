@@ -12,9 +12,15 @@ import { parseStartPayload } from "../../lib/deeplink";
 import { normalizePhone, parseTypedPhone } from "../../lib/phone";
 import { recordStart, setPhone, setLastProduct, displayName, markBlocked } from "../../services/users";
 import { hasCourseAccess, isBlockedError, isUnavailableFileError, lessonPosition, sendLesson } from "../../services/lessons";
-import { checkOwnership, getActiveProduct, getViewableProduct } from "../../services/products";
+import { checkOwnership, getActiveProduct, getViewableProduct, listActiveProducts } from "../../services/products";
 import { recordLinkVisit, resolveEntry } from "../../services/campaignLinks";
-import { applyCurrentPrice, cancelOrder, createOrder } from "../../services/orders";
+import { applyCurrentPrice, cancelOrder, createFreePayOrder, createOrder, FREE_PAY_MAX, FREE_PAY_MIN } from "../../services/orders";
+import { clickEnabled, onlinePaymentsEnabled, paymeEnabled } from "../../config";
+import { clickCheckoutUrl } from "../../services/payments/click";
+import { paymeCheckoutUrl } from "../../services/payments/payme";
+import { returnUrl } from "../../services/payments/common";
+import { botUsername } from "../../services/botInfo";
+import { formatSum } from "../../lib/format";
 import { rememberPaymentScreen } from "../lastPayment";
 import { refreshInviteLink } from "../../services/access";
 import { trackEvent } from "../../services/events";
@@ -140,7 +146,60 @@ async function startPurchase(ctx: BotContext, product: Product): Promise<void> {
   await renderNew(ctx, await paymentScreen(ctx, { ...res.order, product }));
 }
 
+// ---------- Erkin to'lov: t.me/<bot>?start=tolov ----------
+/**
+ * Mijoz kursni tanlaydi va summani o'zi yozadi (masalan, 50 foizi) → Payme / Click. To'lansa kurs ochilmaydi:
+ * to'lov qabul qilingani haqida xabar, adminlarga va CRM'ga ma'lumot (reviewActions.deliverApproved).
+ */
+const FREE_PAY_PAYLOAD = "tolov";
+/** Telefon so'ralgan paytda erkin to'lov kutilyapti (raqam yuborilgach kurs tanlash ochiladi) */
+const pendingFreePay = new TtlMap<number, true>(60 * 60_000, 10_000);
+/** Kurs tanlandi — summa yozilishi kutilyapti */
+const awaitingFreeAmount = new TtlMap<number, string>(30 * 60_000, 10_000);
+
+async function startFreePay(ctx: BotContext): Promise<void> {
+  const products = (await listActiveProducts()).filter((p) => !p.deletedAt && p.price > 0);
+  if (!onlinePaymentsEnabled() || products.length === 0) {
+    await ctx.reply(await ctx.t("payment_unavailable"), { parse_mode: "HTML", reply_markup: await contactAdminKeyboard(ctx.lang) });
+    return;
+  }
+  if (products.length === 1) return askFreeAmount(ctx, products[0]);
+  const kb = new InlineKeyboard();
+  for (const p of products) kb.text(await displayCourseName(p.title), `fp:${p.code}`).row();
+  await ctx.reply(await ctx.t("free_pay_choose"), { parse_mode: "HTML", reply_markup: kb });
+}
+
+async function askFreeAmount(ctx: BotContext, product: Product): Promise<void> {
+  awaitingFreeAmount.set(Number(ctx.from!.id), product.code);
+  await ctx.reply(await ctx.t("free_pay_amount", { mahsulot: await displayCourseName(product.title) }), { parse_mode: "HTML" });
+}
+
+/** "900 000", "900.000 so'm", "1 200 000 сум" → so'm; boshqa matn — null */
+export function parseFreeAmount(text: string): number | null {
+  const t = text.trim().toLowerCase().replace(/(so['ʻ’`]?m|сум|sum|uzs)\.?$/u, "").trim();
+  if (!/^\d[\d\s.,'’]*$/.test(t)) return null;
+  const n = Number(t.replace(/\D/g, ""));
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+pm.callbackQuery(/^fp:([A-Za-z0-9_~-]{1,32})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const product = await getActiveProduct(ctx.match[1]);
+  if (!product) return startFreePay(ctx);
+  await askFreeAmount(ctx, product);
+});
+
 pm.command("start", async (ctx) => {
+  if ((ctx.match?.trim().toLowerCase() ?? "") === FREE_PAY_PAYLOAD) {
+    const user = await recordStart(ctx.user!, null, "erkin_tolov");
+    ctx.user = user;
+    await trackEvent(user.id, "start", { product: null, source: "erkin_tolov", link: null, campaign: null, method: null });
+    if (!user.phone) {
+      pendingFreePay.set(Number(user.telegramId), true);
+      return askPhone(ctx, null);
+    }
+    return startFreePay(ctx);
+  }
   const payLink = PAY_LINK_RE.exec(ctx.match?.trim() ?? "");
   if (payLink) {
     const product = await getActiveProduct(payLink[1].toLowerCase());
@@ -213,7 +272,8 @@ async function savePhone(ctx: BotContext, phone: string, isForeign: boolean, typ
   }
   await ctx.reply(await ctx.t("phone_saved"), { parse_mode: "HTML", reply_markup: mainMenu(ctx.lang, ctx.role) });
   // To'lov havolasi orqali kelgan — darhol to'lov oynasi
-  if (product && pendingPurchase.take(ctx.from!.id) === product.code) await startPurchase(ctx, product);
+  if (pendingFreePay.take(ctx.from!.id)) await startFreePay(ctx);
+  else if (product && pendingPurchase.take(ctx.from!.id) === product.code) await startPurchase(ctx, product);
   else if (product) await presentProduct(ctx, product);
   else await showCatalog(ctx);
 }
@@ -227,6 +287,40 @@ pm.on("message:contact", async (ctx) => {
   }
   const { phone, isForeign } = normalizePhone(contact.phone_number);
   await savePhone(ctx, phone, isForeign, false);
+});
+
+// Erkin to'lov: kurs tanlangan, summa yozildi → buyurtma va Payme / Click tugmalari
+pm.on("message:text", async (ctx, next) => {
+  const tg = Number(ctx.from.id);
+  const code = awaitingFreeAmount.get(tg);
+  if (!code || !ctx.user!.phone) return next();
+  const amount = parseFreeAmount(ctx.message.text);
+  if (amount === null) {
+    // Buyruq yoki menyu tugmasi — erkin to'lov tashlab ketildi
+    if (ctx.message.text.startsWith("/") || !/\d/.test(ctx.message.text)) {
+      awaitingFreeAmount.delete(tg);
+      return next();
+    }
+  }
+  if (amount === null || amount < FREE_PAY_MIN || amount > FREE_PAY_MAX) {
+    await ctx.reply(await ctx.t("free_pay_amount_invalid", { min: formatSum(FREE_PAY_MIN), max: formatSum(FREE_PAY_MAX) }), { parse_mode: "HTML" });
+    return;
+  }
+  const product = await getActiveProduct(code);
+  awaitingFreeAmount.delete(tg);
+  if (!product) return startFreePay(ctx);
+  const order = await createFreePayOrder(ctx.user!.id, product, amount);
+  if (!order) {
+    await ctx.reply(await ctx.t("payment_unavailable"), { parse_mode: "HTML", reply_markup: await contactAdminKeyboard(ctx.lang) });
+    return;
+  }
+  await trackEvent(ctx.user!.id, "order", { product: product.code, orderId: order.id.toString(), free: true });
+  const back = returnUrl((await botUsername(ctx.api)) ?? undefined);
+  const kb = new InlineKeyboard();
+  if (paymeEnabled()) kb.url(ctx.label("btn_pay_payme"), paymeCheckoutUrl(order.id, order.amount, { returnUrl: back, lang: ctx.lang })).row();
+  if (clickEnabled()) kb.url(ctx.label("btn_pay_click"), clickCheckoutUrl(order.id, order.amount, { returnUrl: back })).row();
+  const text = await ctx.t("free_pay_link", { raqam: order.id.toString(), mahsulot: await displayCourseName(product.title), summa: formatSum(order.amount) });
+  await ctx.reply(text, { parse_mode: "HTML", reply_markup: kb });
 });
 
 // Ro'yxatdan o'tmagan odam raqamini tugma o'rniga yozib yuborsa ("88 842 00 82") — u ham qabul qilinadi

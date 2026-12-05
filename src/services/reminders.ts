@@ -8,6 +8,7 @@ import { phoneKeyboard } from "../bot/keyboards";
 import { sendToUser } from "../bot/notify";
 import { CB } from "../bot/ui/callbacks";
 import { checkOwnership, getActiveProduct } from "./products";
+import { NOT_FREE_PAY } from "./orders";
 import { withLease } from "./leases";
 import { displayCourseName, getSupportPhone, getSupportUrl } from "./settings";
 import { userLang } from "./users";
@@ -254,6 +255,8 @@ async function payReminders(api: Api, now: Date, run: Run): Promise<number> {
       product: { isActive: true, deletedAt: null },
       // Payme/Click to'lovi jarayonda — eslatma kerak emas
       transactions: { none: { state: 1 } },
+      // «Erkin to'lov» — mijozning o'z summasi, kurs xaridi emas: eslatilmaydi
+      AND: [NOT_FREE_PAY],
       reminders: { none: { kind: "pay_3" } },
       user: await audience(now, false),
       // Yaqinda botga kirgan yoki eslatmalar zanjiri allaqachon boshlangan

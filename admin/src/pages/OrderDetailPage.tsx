@@ -58,7 +58,7 @@ export default function OrderDetailPage() {
                           ],
                         ]
                       : []),
-                    ["Manba", o.source ?? "—"],
+                    ["Manba", o.source === "free_pay" ? "Erkin to'lov (mijoz summasi)" : (o.source ?? "—")],
                     ["Urinishlar", o.attempts],
                     ["Ochilgan", fmtDateTime(o.createdAt)],
                     ["Muddat", fmtDateTime(o.expiresAt)],

@@ -8,6 +8,7 @@ import { trackEvent } from "../services/events";
 import { sendRefundToCrm } from "../services/crmPayments";
 import { displayCourseName } from "../services/settings";
 import { displayName, userLang } from "../services/users";
+import { isFreePay } from "../services/orders";
 import { translate } from "../i18n";
 import { contactAdminKeyboard } from "./keyboards";
 import { notifyUser, sendToAdminGroup } from "./notify";
@@ -42,6 +43,7 @@ export async function onOnlinePaid(api: Api, orderId: bigint, provider: PaymentM
   await sendToAdminGroup(
     api,
     `💳 <b>Buyurtma #${orderId}</b> ${PROVIDER_NAME[provider]} orqali to'landi: ${formatSum(order.amount)}\n` +
+      (isFreePay(order) ? `💰 <b>Erkin to'lov</b> (mijoz summani o'zi yozgan) — kurs avtomatik ochilmadi\n` : "") +
       `📚 ${escapeHtml(await displayCourseName(order.product.title))}\n👤 ${who}`,
   ).catch(() => undefined);
 }

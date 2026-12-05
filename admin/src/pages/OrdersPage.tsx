@@ -94,7 +94,7 @@ export default function OrdersPage() {
                           <span className="text-gray-400">—</span>
                         )}
                       </Td>
-                      <Td className="hidden text-gray-500 md:table-cell">{o.source ?? "—"}</Td>
+                      <Td className="hidden text-gray-500 md:table-cell">{o.source === "free_pay" ? "Erkin to'lov" : (o.source ?? "—")}</Td>
                       <Td className="hidden whitespace-nowrap text-gray-500 md:table-cell">{fmtDateTime(o.createdAt)}</Td>
                     </tr>
                   ))}

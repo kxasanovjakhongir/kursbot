@@ -5,7 +5,7 @@ import { buildReceiptCaption } from "./receiptCard";
 import { escapeHtml, formatSum } from "../../lib/format";
 import { logger } from "../../lib/logger";
 import type { OrderStatus } from "@prisma/client";
-import { approveOrder, getOrderFull, rejectOrder, transition, type ReviewerRef } from "../../services/orders";
+import { approveOrder, getOrderFull, isFreePay, rejectOrder, transition, type ReviewerRef } from "../../services/orders";
 import { KickFailedError, revokeGrant } from "../../services/membership";
 import { grantAccess } from "../../services/access";
 import { trackEvent } from "../../services/events";
@@ -73,6 +73,18 @@ export async function deliverApproved(api: Api, orderId: bigint): Promise<void> 
   await trackEvent(order.userId, "approved", { orderId: orderId.toString(), product: order.product.code, method: order.paymentMethod });
   // To'lov CRM'ga: mijoz xabari va kirishga to'sqinlik qilmaydi (xatolar faqat logga)
   void sendPaymentToCrm(orderId);
+
+  // «Erkin to'lov» (mijoz o'zi yozgan summa): kurs ochilmaydi — faqat to'lov qabul qilingani haqida xabar
+  if (isFreePay(order)) {
+    const lang = await userLang(order.user);
+    const text = await translate(lang, "free_pay_done", { mahsulot: await displayCourseName(order.product.title), summa: formatSum(order.amount), raqam: orderId.toString() });
+    const sent = await notifyUser(api, order.user, "success", text).catch((err) => {
+      logger.error({ err, orderId: orderId.toString() }, "erkin to'lov xabari mijozga yuborilmadi");
+      return null;
+    });
+    if (!sent) await sendToAdminGroup(api, `⚠️ Buyurtma #${orderId} (erkin to'lov): mijozga xabar yetkazilmadi.`).catch(() => undefined);
+    return;
+  }
 
   let grants: Awaited<ReturnType<typeof grantAccess>> = [];
   try {

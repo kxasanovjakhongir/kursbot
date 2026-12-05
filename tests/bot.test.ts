@@ -4,6 +4,8 @@ import type { Update, UserFromGetMe } from "grammy/types";
 import { prisma } from "../src/db";
 import { config } from "../src/config";
 import { createBot } from "../src/bot/bot";
+import { deliverApproved } from "../src/bot/admin/reviewActions";
+import { parseFreeAmount } from "../src/bot/handlers/customer";
 import { installEmptyTextGuard } from "../src/bot/emptyText";
 import type { BotContext } from "../src/bot/context";
 import { resetButtons, setButtonColors, setButtons } from "../src/services/buttons";
@@ -246,6 +248,49 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect((await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } })).newsEnabled).toBe(false);
     await send(callback("set:news"));
     expect((await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } })).newsEnabled).toBe(true);
+  });
+
+  it("erkin to'lov (start=tolov): kurs tanlanadi, summa yoziladi, Payme/Click; to'lansa kurs ochilmaydi", async () => {
+    expect(parseFreeAmount("900 000")).toBe(900_000);
+    expect(parseFreeAmount("1.200.000 so'm")).toBe(1_200_000);
+    expect(parseFreeAmount("900000 сум")).toBe(900_000);
+    expect(parseFreeAmount("50 foiz")).toBeNull();
+    const cfg = config as unknown as Record<string, unknown>;
+    const online = { PAYME_MERCHANT_ID: "5e730e8e0b852a417aa49ceb", PAYME_KEY: "payme-key", CLICK_SERVICE_ID: "12345", CLICK_MERCHANT_ID: "6789", CLICK_SECRET_KEY: "click-secret" };
+    const saved = Object.fromEntries(Object.keys(online).map((k) => [k, cfg[k]]));
+    Object.assign(cfg, online);
+    try {
+      // Raqamsiz odam: avval raqam, keyin kurs tanlash
+      await send(text("/start tolov"));
+      expect(buttons(lastScreen())[0].text).toBe(uz.phone_button);
+      calls = [];
+      await send(contact("+998901234567"));
+      expect(hasButton(lastScreen(), "fp:4b") && hasButton(lastScreen(), "fp:qd")).toBe(true);
+      await send(callback("fp:qd"));
+      expect(textOf(lastScreen())).toContain("summasini yozib yuboring");
+      await send(text("500"));
+      expect(textOf(lastScreen())).toContain("Summani raqam bilan yozing");
+      await send(text("900 000 so'm"));
+      const order = await prisma.order.findFirstOrThrow({ include: { product: true } });
+      expect(order).toMatchObject({ source: "free_pay", amount: 900_000, customAmount: true, status: "new" });
+      expect(order.product.code).toBe("qd");
+      const urls = buttons(lastScreen()).flatMap((b) => (b.url ? [b.url] : []));
+      expect(urls.some((u) => u.startsWith("https://checkout.paycom.uz/"))).toBe(true);
+      expect(urls.some((u) => u.startsWith("https://my.click.uz/") && u.includes("amount=900000"))).toBe(true);
+
+      // Oddiy xarid erkin to'lov buyurtmasini qayta ishlatmaydi (to'liq narx bilan alohida buyurtma)
+      await send(callback("buy:qd"));
+      expect(await prisma.order.count({ where: { productId: order.productId, amount: 800_000, source: null } })).toBe(1);
+
+      // To'landi: kurs ochilmaydi, mijozga «to'lov qabul qilindi»
+      await prisma.order.update({ where: { id: order.id }, data: { status: "approved", paymentMethod: "payme", paidAt: new Date() } });
+      calls = [];
+      await deliverApproved(bot.api, order.id);
+      expect(await prisma.accessGrant.count()).toBe(0);
+      expect(sent().some((c) => textOf(c).includes("To'lovingiz qabul qilindi"))).toBe(true);
+    } finally {
+      Object.assign(cfg, saved);
+    }
   });
 
   it("Payme va Click tugmalari to'g'ridan-to'g'ri to'lov tizimiga (ilovada ochiladi), qisqa havola orqali emas", async () => {

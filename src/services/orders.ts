@@ -64,13 +64,23 @@ export async function expireStaleOrders(userId?: bigint): Promise<number> {
   return res.count;
 }
 
+/**
+ * «Erkin to'lov» (t.me/<bot>?start=tolov): mijoz kursni tanlab summani o'zi yozadi (masalan, 50 foizi). To'lansa kurs
+ * ochilmaydi — pul qabul qilinadi, adminlarga va CRM'ga xabar boradi. Bunday buyurtma kurs xaridi oqimlariga
+ * (ochiq buyurtma, chek, to'lov eslatmalari) aralashmaydi.
+ */
+export const FREE_PAY_SOURCE = "free_pay";
+/** source NULL bo'lgan buyurtmalar ham kiradi (NOT {source} NULL'ni ham chiqarib tashlardi) */
+export const NOT_FREE_PAY: Prisma.OrderWhereInput = { OR: [{ source: null }, { source: { not: FREE_PAY_SOURCE } }] };
+export const isFreePay = (order: Pick<Order, "source">): boolean => order.source === FREE_PAY_SOURCE;
+
 export async function findOpenOrder(userId: bigint, productId: number): Promise<Order | null> {
-  return prisma.order.findFirst({ where: { userId, productId, status: { in: OPEN_STATUSES } } });
+  return prisma.order.findFirst({ where: { userId, productId, status: { in: OPEN_STATUSES }, ...NOT_FREE_PAY } });
 }
 
 export async function listOpenOrders(userId: bigint) {
   return prisma.order.findMany({
-    where: { userId, status: { in: OPEN_STATUSES } },
+    where: { userId, status: { in: OPEN_STATUSES }, ...NOT_FREE_PAY },
     include: { product: true },
     orderBy: { createdAt: "desc" },
   });
@@ -318,4 +328,25 @@ export async function createAdminPayOrder(userId: bigint, product: Product, amou
     });
   });
   return { kind: "ok", order, reused: false };
+}
+
+/** «Erkin to'lov» buyurtmasi: mijoz yozgan summa, 24 soat amal qiladi, faqat Payme / Click */
+export const FREE_PAY_MIN = 1_000;
+export const FREE_PAY_MAX = 100_000_000;
+export async function createFreePayOrder(userId: bigint, product: Product, amount: number): Promise<Order | null> {
+  if (!onlinePaymentsEnabled()) return null;
+  await expireStaleOrders(userId);
+  return prisma.$transaction(async (tx) =>
+    tx.order.create({
+      data: {
+        userId,
+        productId: product.id,
+        amount: Math.round(amount),
+        customAmount: true,
+        source: FREE_PAY_SOURCE,
+        linkId: await attributedLinkId(tx, userId),
+        expiresAt: new Date(Date.now() + 24 * 3600_000),
+      },
+    }),
+  );
 }

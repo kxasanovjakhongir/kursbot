@@ -280,7 +280,7 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
 
       // Oddiy xarid erkin to'lov buyurtmasini qayta ishlatmaydi (to'liq narx bilan alohida buyurtma)
       await send(callback("buy:qd"));
-      expect(await prisma.order.count({ where: { productId: order.productId, amount: 800_000, source: null } })).toBe(1);
+      expect(await prisma.order.count({ where: { productId: order.productId, amount: 800_000, source: { not: "free_pay" } } })).toBe(1);
 
       // To'landi: kurs ochilmaydi, mijozga «to'lov qabul qilindi»
       await prisma.order.update({ where: { id: order.id }, data: { status: "approved", paymentMethod: "payme", paidAt: new Date() } });

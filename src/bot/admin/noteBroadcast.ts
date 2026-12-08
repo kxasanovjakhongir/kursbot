@@ -31,7 +31,7 @@ const TEXT_MAX = 3500;
 const AUDIENCES: Record<"i" | "n" | "a", { audience: BroadcastAudience; label: string }> = {
   i: { audience: "interested", label: "🎯 Shu darslikka qiziqqanlar" },
   n: { audience: "non_buyers", label: "🕐 Hali sotib olmaganlar" },
-  a: { audience: "active", label: "👥 Hamma" },
+  a: { audience: "active", label: "👥 Umumiy (hammaga)" },
 };
 type AudienceKey = keyof typeof AUDIENCES;
 

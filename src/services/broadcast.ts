@@ -40,6 +40,12 @@ export interface CreateBroadcastInput {
 
 export class BroadcastInputError extends Error {}
 
+/** Matndagi {ism} o'rniga qabul qiluvchining Telegram ismi; ismi yo'q bo'lsa — «Hurmatli mijoz» */
+export function personalize(text: string, user: { firstName?: string | null }): string {
+  const name = user.firstName?.trim() || "Hurmatli mijoz";
+  return text.replace(/\{ism\}/gi, () => name);
+}
+
 /**
  * Zaxira: saqlash chati (admin guruhi yoki super admin) sozlanmagan bo'lsa, media birinchi
  * yuborishgacha shu instans xotirasida turadi. Odatda media darhol Telegram'ga yuklanadi (file_id).
@@ -182,8 +188,15 @@ async function sendVideoNote(api: Api, chatId: number, fileId: string): Promise<
   }
 }
 
-async function sendOne(api: Api, b: Broadcast, chatId: number): Promise<{ messageId: number; fileId: string | null }> {
-  const caption = b.text ?? undefined;
+async function sendOne(
+  api: Api,
+  b: Broadcast,
+  user: { telegramId: bigint; firstName: string | null },
+): Promise<{ messageId: number; fileId: string | null }> {
+  const chatId = Number(user.telegramId);
+  // Ism qo'yilgach Telegram limitidan oshib ketmasin: matn 4096, izoh 1024 belgi
+  const text = b.text ? personalize(b.text, user).slice(0, b.messageType === "text" ? 4096 : 1024) : null;
+  const caption = text ?? undefined;
   const buf = mediaBuffers.get(b.id);
   const media = b.fileId ?? (buf ? new InputFile(buf.buffer, buf.fileName) : null);
   if (b.messageType !== "text" && !media) throw new Error("Media fayl mavjud emas");
@@ -192,7 +205,7 @@ async function sendOne(api: Api, b: Broadcast, chatId: number): Promise<{ messag
     case "text": {
       if (b.videoNoteId) await sendVideoNote(api, chatId, b.videoNoteId);
       const button = b.buttonText && b.buttonData ? { text: b.buttonText, callback_data: b.buttonData } : null;
-      const m = await api.sendMessage(chatId, b.text ?? "", button ? { reply_markup: { inline_keyboard: [[button]] } } : undefined);
+      const m = await api.sendMessage(chatId, text ?? "", button ? { reply_markup: { inline_keyboard: [[button]] } } : undefined);
       return { messageId: m.message_id, fileId: null };
     }
     case "photo": {
@@ -264,7 +277,7 @@ async function runBroadcast(api: Api, broadcastId: number): Promise<boolean> {
   for (;;) {
     const batch = await prisma.broadcastRecipient.findMany({
       where: { broadcastId, status: "pending" },
-      include: { user: { select: { telegramId: true, isBlocked: true } } },
+      include: { user: { select: { telegramId: true, isBlocked: true, firstName: true } } },
       orderBy: { id: "asc" },
       take: BATCH_SIZE,
     });
@@ -288,7 +301,7 @@ async function runBroadcast(api: Api, broadcastId: number): Promise<boolean> {
       }
       for (let attempt = 0; ; attempt++) {
         try {
-          const res = await sendOne(api, b, Number(r.user.telegramId));
+          const res = await sendOne(api, b, r.user);
           await prisma.broadcastRecipient.update({
             where: { id: r.id },
             data: { status: "sent", telegramMessageId: res.messageId, sentAt: new Date() },

@@ -6,7 +6,7 @@ import { TtlMap } from "../../lib/ttlMap";
 import { escapeHtml } from "../../lib/format";
 import { can } from "../../services/permissions";
 import { audit } from "../../services/events";
-import { countRecipients, createBroadcast, enqueueBroadcast } from "../../services/broadcast";
+import { countRecipients, createBroadcast, enqueueBroadcast, personalize } from "../../services/broadcast";
 import { getActiveProduct, listActiveProducts } from "../../services/products";
 import { displayCourseName } from "../../services/settings";
 import { CB } from "../ui/callbacks";
@@ -54,8 +54,8 @@ senders.callbackQuery(/^bc:c:([A-Za-z0-9_~-]{1,32})$/, async (ctx) => {
   if (!draft || !product) return void (await ctx.reply("⌛️ Muddati o'tgan — krujokni qaytadan yuboring."));
   drafts.set(ctx.from.id, { noteFileId: draft.noteFileId, code: product.code });
   const sample = /qoida/i.test(product.title)
-    ? "Hali ham kompaniyangizga qonun-qoida joriy qilmagan bo'lsangiz va 22 daqiqalik darsligimizni ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇"
-    : "22 daqiqalik darsligimizni hali ham ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇";
+    ? "{ism}, hali ham kompaniyangizga qonun-qoida joriy qilmagan bo'lsangiz va 22 daqiqalik darsligimizni ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇"
+    : "{ism}, 22 daqiqalik darsligimizni hali ham ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇";
   await ctx.reply(`✍️ Endi videodan keyin boradigan matnni yozib yuboring.\n\nNamuna (ustiga bossangiz nusxalanadi):\n<code>${escapeHtml(sample)}</code>`, {
     parse_mode: "HTML",
     reply_markup: cancelKb(),

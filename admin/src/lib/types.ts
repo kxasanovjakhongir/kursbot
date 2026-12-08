@@ -139,6 +139,8 @@ export type BroadcastType = Exclude<MessageType, "other">;
 
 export interface Broadcast {
   id: number;
+  /** Botdan yuborilgan krujokli broadcast */
+  videoNoteId?: string | null;
   messageType: MessageType;
   text: string | null;
   fileName: string | null;

@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InputFile } from "grammy";
 import type { Update, UserFromGetMe } from "grammy/types";
 import { prisma } from "../src/db";
@@ -120,6 +120,13 @@ function contact(phone: string, from: TgUser = AZIZ): Update {
   return {
     update_id: updateId++,
     message: { message_id: ++seq, date: now(), chat: chatOf(from), from, contact: { phone_number: phone, first_name: from.first_name, user_id: from.id } },
+  };
+}
+
+function videoNote(from: TgUser = AZIZ): Update {
+  return {
+    update_id: updateId++,
+    message: { message_id: ++seq, date: now(), chat: chatOf(from), from, video_note: { file_id: "krujok1", file_unique_id: "u1", length: 384, duration: 20 } },
   };
 }
 
@@ -467,6 +474,32 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(buttons(lastScreen()).map((b) => b.url)).toEqual(["https://t.me/verda_admin"]);
     expect(await prisma.watchAnswer.count()).toBe(1);
     expect(await prisma.event.count({ where: { name: "video_answer" } })).toBe(3);
+  });
+
+  it("krujok broadcast: admin yuboradi → darslik, matn, tasdiq → mijozga krujok va tugmali matn; mijozning krujogi tarqatilmaydi", async () => {
+    await send(text("/start"), contact("+998901234567"), text("/start", ADMIN));
+    calls = [];
+    await send(videoNote(AZIZ));
+    expect(textOf(lastScreen())).toContain(uz.receipt_invalid.slice(0, 20));
+
+    await send(videoNote(ADMIN));
+    expect(hasButton(lastScreen(), "bc:c:qd")).toBe(true);
+    await send(callback("bc:c:qd", ADMIN), text("Darslikni ko'ring 👇", ADMIN));
+    expect(calls.some((c) => c.method === "sendVideoNote")).toBe(true);
+    expect(hasButton(lastScreen(), "bc:a:n")).toBe(true);
+    expect(await prisma.broadcast.count()).toBe(0);
+
+    await send(callback("bc:a:n", ADMIN));
+    expect(hasButton(lastScreen(), "bc:go:n")).toBe(true);
+    calls = [];
+    await send(callback("bc:go:n", ADMIN), callback("bc:go:n", ADMIN));
+    await vi.waitFor(async () => expect((await prisma.broadcast.findFirstOrThrow()).status).toBe("completed"), { timeout: 10_000 });
+    expect(await prisma.broadcast.count()).toBe(1);
+    const toAziz = calls.filter((c) => c.payload.chat_id === AZIZ.id && (c.method === "sendVideoNote" || c.method === "sendMessage"));
+    expect(toAziz.map((c) => c.method)).toEqual(["sendVideoNote", "sendMessage"]);
+    expect(toAziz[0].payload.video_note).toBe("krujok1");
+    expect(hasButton(toAziz[1], "p:qd")).toBe(true);
+    expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
   });
 
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {

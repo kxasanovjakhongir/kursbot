@@ -55,7 +55,7 @@ export default function BroadcastDetailPage() {
                 <CardHeader title="Ma'lumot" />
                 <dl className="space-y-2.5 p-5 text-sm">
                   {[
-                    ["Turi", TYPE_LABEL[b.messageType]],
+                    ["Turi", b.videoNoteId ? "Krujok + matn" : TYPE_LABEL[b.messageType]],
                     ["Auditoriya", b.product ? `${AUDIENCE_LABEL[b.audience]}: ${b.product.title}` : AUDIENCE_LABEL[b.audience]],
                     ["Fayl", b.fileName ?? "—"],
                     ["Yaratgan", b.createdBy?.name ?? "—"],

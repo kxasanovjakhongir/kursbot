@@ -318,7 +318,7 @@ const MENU_KEYS: TextKey[] = ["menu_products", "menu_help", "menu_admin", "menu_
 const menuLabels = new Set(MENU_KEYS.flatMap((k) => allLabels(k)));
 
 /** Holat kutayotgan matn: menyu tugmasi yoki buyruq bosilsa — oqim to'xtatiladi va xabar odatdagidek ishlanadi */
-function isEscape(text: string): boolean {
+export function isEscape(text: string): boolean {
   return text.startsWith("/") || menuLabels.has(text);
 }
 

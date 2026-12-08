@@ -571,6 +571,11 @@ model Broadcast {
   text           String?
   fileId         String?           @map("file_id")
   fileName       String?           @map("file_name")
+  // Botdan yuborilgan dumaloq video (krujok): matndan oldin boradi
+  videoNoteId    String?           @map("video_note_id")
+  // Matn ostidagi inline tugma (yozuvi va callback_data)
+  buttonText     String?           @map("button_text")
+  buttonData     String?           @map("button_data")
   audience       BroadcastAudience
   // audience = product bo'lsa
   productId      Int?              @map("product_id")

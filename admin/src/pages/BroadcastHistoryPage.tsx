@@ -49,7 +49,8 @@ export default function BroadcastHistoryPage() {
                   {d.items.map((b) => (
                     <tr key={b.id} className="cursor-pointer hover:bg-gray-50" onClick={() => navigate(`/broadcast/${b.id}`)}>
                       <Td className="font-medium text-blue-600">#{b.id}</Td>
-                      <Td className="max-w-xs truncate text-gray-800">{b.text ?? b.fileName ?? `[${b.messageType}]`}</Td>
+                      <Td className="max-w-xs truncate text-gray-800">{b.videoNoteId ? "⭕️ " : ""}
+                        {b.text ?? b.fileName ?? `[${b.messageType}]`}</Td>
                       <Td className="tabular-nums">{fmtNumber(b.total)}</Td>
                       <Td className="tabular-nums text-green-700">{fmtNumber(b.sent)}</Td>
                       <Td className="tabular-nums text-red-600">{fmtNumber(b.failed)}</Td>

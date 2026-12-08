@@ -30,8 +30,12 @@ export interface CreateBroadcastInput {
   /** audience = product: shu mahsulot egalari */
   productId: number | null;
   idempotencyKey: string;
-  createdById: number;
+  createdById: number | null;
   media: BroadcastMedia | null;
+  /** Matndan oldin yuboriladigan dumaloq video (file_id) */
+  videoNoteId?: string | null;
+  /** Matn ostidagi inline tugma */
+  button?: { text: string; data: string } | null;
 }
 
 export class BroadcastInputError extends Error {}
@@ -146,6 +150,9 @@ export async function createBroadcast(api: Api, input: CreateBroadcastInput): Pr
         text: input.text?.trim() || null,
         fileName: input.media?.fileName ?? null,
         fileId,
+        videoNoteId: input.videoNoteId ?? null,
+        buttonText: input.button?.text ?? null,
+        buttonData: input.button?.data ?? null,
         audience: input.audience,
         productId: input.audience === "product" ? input.productId : null,
         total: ids.length,
@@ -166,6 +173,15 @@ export async function createBroadcast(api: Api, input: CreateBroadcastInput): Pr
   return { broadcast, created: true, notFound };
 }
 
+/** Telegram'da ovozli/video xabarlarni yopib qo'yganlarga krujok bormaydi — matn va tugma baribir yuboriladi */
+async function sendVideoNote(api: Api, chatId: number, fileId: string): Promise<void> {
+  try {
+    await api.sendVideoNote(chatId, fileId);
+  } catch (err) {
+    if (!(err instanceof GrammyError && err.description.includes("VOICE_MESSAGES_FORBIDDEN"))) throw err;
+  }
+}
+
 async function sendOne(api: Api, b: Broadcast, chatId: number): Promise<{ messageId: number; fileId: string | null }> {
   const caption = b.text ?? undefined;
   const buf = mediaBuffers.get(b.id);
@@ -174,7 +190,9 @@ async function sendOne(api: Api, b: Broadcast, chatId: number): Promise<{ messag
 
   switch (b.messageType) {
     case "text": {
-      const m = await api.sendMessage(chatId, b.text ?? "");
+      if (b.videoNoteId) await sendVideoNote(api, chatId, b.videoNoteId);
+      const button = b.buttonText && b.buttonData ? { text: b.buttonText, callback_data: b.buttonData } : null;
+      const m = await api.sendMessage(chatId, b.text ?? "", button ? { reply_markup: { inline_keyboard: [[button]] } } : undefined);
       return { messageId: m.message_id, fileId: null };
     }
     case "photo": {
@@ -299,7 +317,8 @@ async function runBroadcast(api: Api, broadcastId: number): Promise<boolean> {
           break;
         }
       }
-      await sleep(SEND_INTERVAL_MS);
+      // Krujokli xabar — bir odamga ikkita xabar, oraliq ikki barobar (Telegram limiti)
+      await sleep(b.videoNoteId ? SEND_INTERVAL_MS * 2 : SEND_INTERVAL_MS);
     }
     await refreshCounts(broadcastId);
   }

@@ -484,8 +484,10 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
 
     await send(videoNote(ADMIN));
     expect(hasButton(lastScreen(), "bc:c:qd")).toBe(true);
-    await send(callback("bc:c:qd", ADMIN), text("Darslikni ko'ring 👇", ADMIN));
+    await send(callback("bc:c:qd", ADMIN), text("{ism}, darslikni ko'ring 👇", ADMIN));
     expect(calls.some((c) => c.method === "sendVideoNote")).toBe(true);
+    // Ko'rinishda adminning o'z ismi
+    expect(calls.some((c) => textOf(c) === "Admin, darslikni ko'ring 👇")).toBe(true);
     expect(hasButton(lastScreen(), "bc:a:n")).toBe(true);
     expect(await prisma.broadcast.count()).toBe(0);
 
@@ -499,6 +501,8 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(toAziz.map((c) => c.method)).toEqual(["sendVideoNote", "sendMessage"]);
     expect(toAziz[0].payload.video_note).toBe("krujok1");
     expect(hasButton(toAziz[1], "p:qd")).toBe(true);
+    // {ism} — har kimga o'z ismi
+    expect(textOf(toAziz[1])).toBe("Aziz, darslikni ko'ring 👇");
     expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
   });
 

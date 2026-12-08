@@ -144,8 +144,8 @@ export default function BroadcastPage() {
               </Field>
             )}
 
-            <Field label={type === "text" ? "Xabar matni" : "Izoh (caption, ixtiyoriy)"} hint={`${text.length} / ${captionLimit}`} error={text.length > captionLimit ? "Juda uzun" : undefined}>
-              <Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Assalomu alaykum! Bugun yangi xizmatlarimiz ishga tushdi." />
+            <Field label={type === "text" ? "Xabar matni" : "Izoh (caption, ixtiyoriy)"} hint={`${text.length} / ${captionLimit} · {ism} deb yozsangiz, har kimga o'z ismi chiqadi`} error={text.length > captionLimit ? "Juda uzun" : undefined}>
+              <Textarea rows={6} value={text} onChange={(e) => setText(e.target.value)} placeholder="Assalomu alaykum, {ism}! Bugun yangi xizmatlarimiz ishga tushdi." />
             </Field>
 
             <Field label="Qabul qiluvchilar">

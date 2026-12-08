@@ -56,7 +56,7 @@ senders.callbackQuery(/^bc:c:([A-Za-z0-9_~-]{1,32})$/, async (ctx) => {
   const sample = /qoida/i.test(product.title)
     ? "{ism}, hali ham kompaniyangizga qonun-qoida joriy qilmagan bo'lsangiz va 22 daqiqalik darsligimizni ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇"
     : "{ism}, 22 daqiqalik darsligimizni hali ham ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇";
-  await ctx.reply(`✍️ Endi videodan keyin boradigan matnni yozib yuboring.\n\nNamuna (ustiga bossangiz nusxalanadi):\n<code>${escapeHtml(sample)}</code>`, {
+  await ctx.reply(`✍️ Endi videodan keyin boradigan matnni yozib yuboring.\n\nMatnda <b>{ism}</b> deb yozsangiz, har kimga o'z ismi chiqadi.\n\nNamuna (ustiga bossangiz nusxalanadi):\n<code>${escapeHtml(sample)}</code>`, {
     parse_mode: "HTML",
     reply_markup: cancelKb(),
   });
@@ -76,11 +76,11 @@ senders.on("message:text", async (ctx, next) => {
 
   // Mijoz ko'radigan ko'rinishning aynan o'zi
   await ctx.replyWithVideoNote(draft.noteFileId);
-  await ctx.reply(text, { reply_markup: new InlineKeyboard().text(label("uz", "btn_watch_video"), CB.product(draft.code)) });
+  await ctx.reply(personalize(text, ctx.user!), { reply_markup: new InlineKeyboard().text(label("uz", "btn_watch_video"), CB.product(draft.code)) });
   const kb = new InlineKeyboard();
   for (const key of Object.keys(AUDIENCES) as AudienceKey[]) kb.text(`${AUDIENCES[key].label} (${await count(key)})`, `bc:a:${key}`).row();
   kb.text("❌ Bekor qilish", "bc:x");
-  await ctx.reply("👆 Odamlarga shunday boradi.\n\nKimga yuboramiz? (Matnni o'zgartirish uchun yangisini yozib yuboring.)", { reply_markup: kb });
+  await ctx.reply("👆 Odamlarga shunday boradi ({ism} o'rnida har kimning o'z ismi chiqadi).\n\nKimga yuboramiz? (Matnni o'zgartirish uchun yangisini yozib yuboring.)", { reply_markup: kb });
 });
 
 senders.callbackQuery(/^bc:a:(n|a)$/, async (ctx) => {

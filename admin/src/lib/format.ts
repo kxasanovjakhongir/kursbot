@@ -59,6 +59,7 @@ export const AUDIENCE_LABEL: Record<Audience, string> = {
   buyers: "Xaridorlar",
   non_buyers: "Hali xarid qilmaganlar",
   product: "Mahsulot egalari",
+  interested: "Darslikka qiziqqanlar",
   admins: "Telegram adminlari",
   specific: "Tanlangan foydalanuvchilar",
 };

@@ -27,7 +27,7 @@ export interface CreateBroadcastInput {
   audience: BroadcastAudience;
   /** audience = specific: Telegram ID yoki @username lar */
   recipients: string[];
-  /** audience = product: shu mahsulot egalari */
+  /** audience = product: shu mahsulot egalari; interested: shu mahsulotga qiziqqanlar */
   productId: number | null;
   idempotencyKey: string;
   createdById: number | null;
@@ -85,6 +85,28 @@ async function resolveRecipientIds({ audience, recipients, productId }: Audience
     case "product":
       if (!productId) throw new BroadcastInputError("Mahsulot tanlanmagan");
       return idsOf({ ...mass, grants: { some: { productId, revokedAt: null, trial: false } } });
+    case "interested": {
+      // Shu darslik linkidan kelgan, uni ochib ko'rgan yoki buyurtma ochgan — lekin hali sotib olmagan
+      const product = productId ? await prisma.product.findUnique({ where: { id: productId }, select: { code: true } }) : null;
+      if (!productId || !product) throw new BroadcastInputError("Mahsulot tanlanmagan");
+      const viewed = await prisma.event.findMany({
+        where: { name: { in: ["start", "product_view"] }, userId: { not: null }, payload: { path: ["product"], equals: product.code } },
+        distinct: ["userId"],
+        select: { userId: true },
+      });
+      return idsOf({
+        ...mass,
+        isBlocked: false,
+        OR: [
+          { id: { in: viewed.map((e) => e.userId!) } },
+          { lastProduct: product.code },
+          { firstProduct: product.code },
+          { linkVisits: { some: { link: { productId } } } },
+          { orders: { some: { productId } } },
+        ],
+        NOT: [{ orders: { some: { productId, status: { in: PAID_STATUSES } } } }, { grants: { some: { productId, revokedAt: null, trial: false } } }],
+      });
+    }
     case "admins": {
       const admins = await prisma.admin.findMany({ where: { isActive: true }, select: { telegramId: true } });
       return idsOf({ ...base, telegramId: { in: admins.map((a) => a.telegramId) } });
@@ -160,7 +182,7 @@ export async function createBroadcast(api: Api, input: CreateBroadcastInput): Pr
         buttonText: input.button?.text ?? null,
         buttonData: input.button?.data ?? null,
         audience: input.audience,
-        productId: input.audience === "product" ? input.productId : null,
+        productId: input.audience === "product" || input.audience === "interested" ? input.productId : null,
         total: ids.length,
         idempotencyKey: input.idempotencyKey,
         createdById: input.createdById,

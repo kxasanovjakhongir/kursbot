@@ -28,14 +28,16 @@ interface Draft {
 const drafts = new TtlMap<number, Draft>(60 * 60_000, 100);
 
 const TEXT_MAX = 3500;
-const AUDIENCES: Record<"n" | "a", { audience: BroadcastAudience; label: string }> = {
+const AUDIENCES: Record<"i" | "n" | "a", { audience: BroadcastAudience; label: string }> = {
+  i: { audience: "interested", label: "🎯 Shu darslikka qiziqqanlar" },
   n: { audience: "non_buyers", label: "🕐 Hali sotib olmaganlar" },
   a: { audience: "active", label: "👥 Hamma" },
 };
 type AudienceKey = keyof typeof AUDIENCES;
 
 const cancelKb = () => new InlineKeyboard().text("❌ Bekor qilish", "bc:x");
-const count = async (key: AudienceKey) => (await countRecipients({ audience: AUDIENCES[key].audience, recipients: [], productId: null })).count;
+/** Auditoriya soni; «qiziqqanlar» tanlangan darslik bo'yicha hisoblanadi */
+const count = async (key: AudienceKey, productId: number) => (await countRecipients({ audience: AUDIENCES[key].audience, recipients: [], productId })).count;
 
 senders.on("message:video_note", async (ctx) => {
   drafts.set(ctx.from.id, { noteFileId: ctx.message.video_note.file_id });
@@ -71,6 +73,8 @@ senders.on("message:text", async (ctx, next) => {
     drafts.take(ctx.from.id);
     return next();
   }
+  const product = await getActiveProduct(draft.code);
+  if (!product) return void (await ctx.reply("⌛️ Darslik topilmadi — krujokni qaytadan yuboring."));
   if (text.length > TEXT_MAX) return void (await ctx.reply(`Matn juda uzun (ko'pi bilan ${TEXT_MAX} belgi).`, { reply_markup: cancelKb() }));
   drafts.set(ctx.from.id, { ...draft, text });
 
@@ -78,33 +82,38 @@ senders.on("message:text", async (ctx, next) => {
   await ctx.replyWithVideoNote(draft.noteFileId);
   await ctx.reply(personalize(text, ctx.user!), { reply_markup: new InlineKeyboard().text(label("uz", "btn_watch_video"), CB.product(draft.code)) });
   const kb = new InlineKeyboard();
-  for (const key of Object.keys(AUDIENCES) as AudienceKey[]) kb.text(`${AUDIENCES[key].label} (${await count(key)})`, `bc:a:${key}`).row();
+  for (const key of Object.keys(AUDIENCES) as AudienceKey[]) kb.text(`${AUDIENCES[key].label} (${await count(key, product.id)})`, `bc:a:${key}`).row();
   kb.text("❌ Bekor qilish", "bc:x");
   await ctx.reply("👆 Odamlarga shunday boradi ({ism} o'rnida har kimning o'z ismi chiqadi).\n\nKimga yuboramiz? (Matnni o'zgartirish uchun yangisini yozib yuboring.)", { reply_markup: kb });
 });
 
-senders.callbackQuery(/^bc:a:(n|a)$/, async (ctx) => {
+senders.callbackQuery(/^bc:a:(i|n|a)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   const key = ctx.match[1] as AudienceKey;
-  if (!drafts.get(ctx.from.id)?.text) return void (await ctx.reply("⌛️ Muddati o'tgan — krujokni qaytadan yuboring."));
-  await ctx.reply(`${AUDIENCES[key].label}: ${await count(key)} kishi.\n\nYuborilsinmi? Yuborilgan xabarni qaytarib bo'lmaydi.`, {
+  const draft = drafts.get(ctx.from.id);
+  const product = draft?.text && draft.code ? await getActiveProduct(draft.code) : null;
+  if (!product) return void (await ctx.reply("⌛️ Muddati o'tgan — krujokni qaytadan yuboring."));
+  const name = key === "i" ? ` («${await displayCourseName(product.title)}»)` : "";
+  await ctx.reply(`${AUDIENCES[key].label}${name}: ${await count(key, product.id)} kishi.\n\nYuborilsinmi? Yuborilgan xabarni qaytarib bo'lmaydi.`, {
     reply_markup: new InlineKeyboard().text("✅ Ha, yubor", `bc:go:${key}`).text("❌ Yo'q", "bc:x"),
   });
 });
 
-senders.callbackQuery(/^bc:go:(n|a)$/, async (ctx) => {
+senders.callbackQuery(/^bc:go:(i|n|a)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   const { audience } = AUDIENCES[ctx.match[1] as AudienceKey];
   // Qoralama darhol olinadi — tugma ikki marta bosilsa ham bir marta yuboriladi
   const draft = drafts.take(ctx.from.id);
   if (!draft?.text || !draft.code) return void (await ctx.reply("⌛️ Allaqachon yuborilgan yoki muddati o'tgan."));
   await ctx.editMessageReplyMarkup().catch(() => undefined);
+  const product = await getActiveProduct(draft.code);
+  if (!product) return void (await ctx.reply("⌛️ Darslik topilmadi — krujokni qaytadan yuboring."));
   const { broadcast } = await createBroadcast(ctx.api, {
     messageType: "text",
     text: draft.text,
     audience,
     recipients: [],
-    productId: null,
+    productId: product.id,
     idempotencyKey: `bot:${ctx.from.id}:${ctx.callbackQuery.message?.message_id ?? ctx.callbackQuery.id}`,
     createdById: null,
     media: null,

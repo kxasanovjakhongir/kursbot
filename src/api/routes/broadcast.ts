@@ -21,7 +21,7 @@ const MIME_BY_TYPE = {
 
 const splitRecipients = (s: string | undefined) => (s ?? "").split(/[\s,;]+/).filter(Boolean);
 
-const AUDIENCES = ["all", "active", "specific", "buyers", "non_buyers", "admins", "product"] as const;
+const AUDIENCES = ["all", "active", "specific", "buyers", "non_buyers", "admins", "product", "interested"] as const;
 
 const audienceSchema = z
   .object({
@@ -29,7 +29,7 @@ const audienceSchema = z
     recipients: z.string().max(20_000).optional(),
     productId: z.coerce.number().int().positive().optional(),
   })
-  .refine((v) => v.audience !== "product" || v.productId !== undefined, { message: "Mahsulotni tanlang", path: ["productId"] });
+  .refine((v) => (v.audience !== "product" && v.audience !== "interested") || v.productId !== undefined, { message: "Mahsulotni tanlang", path: ["productId"] });
 
 const createSchema = audienceSchema.and(
   z.object({

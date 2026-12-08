@@ -134,7 +134,7 @@ export interface ChatMessage {
   user?: { id: string; firstName: string | null; lastName: string | null; username: string | null };
 }
 
-export type Audience = "all" | "active" | "specific" | "buyers" | "non_buyers" | "admins" | "product";
+export type Audience = "all" | "active" | "specific" | "buyers" | "non_buyers" | "admins" | "product" | "interested";
 export type BroadcastType = Exclude<MessageType, "other">;
 
 export interface Broadcast {

@@ -477,7 +477,8 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
   });
 
   it("krujok broadcast: admin yuboradi → darslik, matn, tasdiq → mijozga krujok va tugmali matn; mijozning krujogi tarqatilmaydi", async () => {
-    await send(text("/start"), contact("+998901234567"), text("/start", ADMIN));
+    // Aziz «Qoidalar» darsligini ochgan (qiziqqan), admin — yo'q
+    await send(text("/start"), contact("+998901234567"), callback("p:qd"), text("/start", ADMIN));
     calls = [];
     await send(videoNote(AZIZ));
     expect(textOf(lastScreen())).toContain(uz.receipt_invalid.slice(0, 20));
@@ -491,10 +492,11 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(hasButton(lastScreen(), "bc:a:n")).toBe(true);
     expect(await prisma.broadcast.count()).toBe(0);
 
-    await send(callback("bc:a:n", ADMIN));
-    expect(hasButton(lastScreen(), "bc:go:n")).toBe(true);
+    await send(callback("bc:a:i", ADMIN));
+    expect(textOf(lastScreen())).toContain("1 kishi");
+    expect(hasButton(lastScreen(), "bc:go:i")).toBe(true);
     calls = [];
-    await send(callback("bc:go:n", ADMIN), callback("bc:go:n", ADMIN));
+    await send(callback("bc:go:i", ADMIN), callback("bc:go:i", ADMIN));
     await vi.waitFor(async () => expect((await prisma.broadcast.findFirstOrThrow()).status).toBe("completed"), { timeout: 10_000 });
     expect(await prisma.broadcast.count()).toBe(1);
     const toAziz = calls.filter((c) => c.payload.chat_id === AZIZ.id && (c.method === "sendVideoNote" || c.method === "sendMessage"));
@@ -504,6 +506,8 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     // {ism} — har kimga o'z ismi
     expect(textOf(toAziz[1])).toBe("Aziz, darslikni ko'ring 👇");
     expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
+    // Qiziqmaganga bormaydi
+    expect(calls.some((c) => c.method === "sendVideoNote" && c.payload.chat_id === ADMIN.id)).toBe(false);
   });
 
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {

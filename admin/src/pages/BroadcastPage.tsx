@@ -23,6 +23,7 @@ const AUDIENCE_HINT: Record<Audience, string> = {
   buyers: "kamida bitta tasdiqlangan xaridi bor",
   non_buyers: "botga kirgan, lekin xarid qilmagan",
   product: "tanlangan darslikka kirishi borlar",
+  interested: "tanlangan darslikni ko'rgan, lekin olmagan",
   admins: "Telegram'dagi chek tekshiruvchilar",
   specific: "Telegram ID yoki @username bo'yicha",
 };
@@ -55,11 +56,12 @@ export default function BroadcastPage() {
   useEffect(() => () => void (fileUrl && URL.revokeObjectURL(fileUrl)), [fileUrl]);
 
   const captionLimit = type === "text" ? 4096 : 1024;
+  const needsProduct = audience === "product" || audience === "interested";
   const valid =
     (type === "text" ? text.trim().length > 0 : !!file) &&
     text.length <= captionLimit &&
     (audience !== "specific" || recipients.trim().length > 0) &&
-    (audience !== "product" || productId !== "");
+    (!needsProduct || productId !== "");
 
   const askConfirm = async (e: FormEvent) => {
     e.preventDefault();
@@ -70,7 +72,7 @@ export default function BroadcastPage() {
         params: {
           audience,
           recipients: audience === "specific" ? recipients : undefined,
-          productId: audience === "product" ? productId : undefined,
+          productId: needsProduct ? productId : undefined,
         },
       });
       if (r.data.count === 0) return toast.error("Qabul qiluvchilar topilmadi");
@@ -90,7 +92,7 @@ export default function BroadcastPage() {
       if (text) form.append("text", text);
       form.append("audience", audience);
       if (audience === "specific") form.append("recipients", recipients);
-      if (audience === "product") form.append("productId", productId);
+      if (needsProduct) form.append("productId", productId);
       form.append("idempotencyKey", idempotencyKey);
       if (file && type !== "text") form.append("file", file);
       const r = await api.post<{ broadcast: Broadcast; created: boolean }>("/broadcast", form, { timeout: 120_000 });
@@ -158,7 +160,7 @@ export default function BroadcastPage() {
               </Select>
             </Field>
             <p className="-mt-3 text-xs text-gray-500">Cheklangan foydalanuvchilar va yangiliklarni o'chirganlar ommaviy xabar olmaydi.</p>
-            {audience === "product" && (
+            {needsProduct && (
               <Field label="Darslik">
                 <Select value={productId} onChange={(e) => setProductId(e.target.value)}>
                   <option value="">— tanlang —</option>

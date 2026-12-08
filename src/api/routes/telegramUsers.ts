@@ -39,6 +39,8 @@ const filterQuery = z.object({
   // Shu kursni sotib olganlar va shu holatdagi buyurtmasi borlar (to'lov holati)
   boughtProductId: z.coerce.number().int().positive().optional(),
   paymentStatus: z.enum(["new", "receipt_sent", "rejected", "approved", "joined", "expired", "cancelled", "refunded"]).optional(),
+  // «Videoni ko'rdingizmi?» javobi
+  watch: z.enum(["yes", "partial", "no", "none"]).optional(),
 });
 const listQuery = pagination.merge(filterQuery);
 
@@ -168,6 +170,7 @@ export function telegramUsersRouter(rt: BotRuntime): Router {
         orders: { include: { product: { select: { title: true, code: true } } }, orderBy: { createdAt: "desc" }, take: 20 },
         // Barcha kirishlar (bekor qilinganlari ham) — panelda tarix va tiklash uchun
         grants: { include: { product: { select: { title: true, channelId: true } } }, orderBy: [{ revokedAt: { sort: "asc", nulls: "first" } }, { createdAt: "desc" }] },
+        watchAnswers: { select: { answer: true, answeredAt: true, product: { select: { title: true } } }, orderBy: { answeredAt: "desc" } },
         _count: { select: { messages: true, notifications: true } },
       },
     });

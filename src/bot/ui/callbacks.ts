@@ -23,6 +23,8 @@ export const CB = {
   changePhone: "set:phone",
 
   product: (code: string) => `p:${code}`,
+  /** «Videoni ko'rdingizmi?» javobi: y — ha, p — qisman, n — yo'q */
+  watched: (answer: "y" | "p" | "n", code: string) => `wa:${answer}:${code}`,
   /** Kurs bo'limi: about | price | program | teacher */
   productInfo: (code: string, section: CourseSection) => `pi:${code}:${section}`,
   buy: (code: string) => `buy:${code}`,

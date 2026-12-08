@@ -73,6 +73,7 @@ async function describeFilters(f: UserFilter): Promise<string[]> {
     out.push(`Sotib olgan kursi: ${p?.title ?? `#${f.boughtProductId}`}`);
   }
   if (f.paymentStatus) out.push(`To'lov holati: ${ORDER_STATUS_LABEL[f.paymentStatus]}`);
+  if (f.watch) out.push(`Video javobi: ${{ yes: "ha, ko'rdim", partial: "qisman", no: "yo'q", none: "javob bermagan" }[f.watch]}`);
   if (f.from || f.to) {
     // "to" — keyingi kun boshi (eksklyuziv), hujjatda inklyuziv oxirgi kun ko'rsatiladi
     const to = f.to ? formatDate(new Date(f.to.getTime() - 1)) : "…";

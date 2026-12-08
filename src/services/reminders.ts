@@ -18,7 +18,8 @@ const HOUR = 3600_000;
 /**
  * Avtomatik eslatmalar (mijoz bir qadamda to'xtab qolsa):
  *   phone_1 / phone_2 — kursni tanlagan, telefon bermagan (videoni ko'rmagan): 1 soat jim tursa, keyin yana ~1 kundan so'ng;
- *   upsell            — videoni ko'rgan, lekin darslikni olmagan: 1 kundan so'ng (bir marta);
+ *   watch_1 / watch_2 — videoni ko'rgan, lekin darslikni olmagan: 1 kundan so'ng «Videoni ko'rdingizmi?» (Ha / Qisman /
+ *                       Yo'q tugmalari); hech birini bosmasa — yana 3 kundan so'ng bir marta;
  *   pay_1 / 2 / 3     — buyurtma ochgan, to'lamagan: 1 soatdan, ~1 kundan so'ng va muddati tugashidan oldin.
  *
  * Har bir eslatma o'z kursi bo'yicha ({mahsulot}) va «savolingiz bo'lsa — admin» qatori bilan. Odam kerakli qadamni
@@ -35,8 +36,10 @@ export const REMINDER_RULES = {
   idleMs: 1 * HOUR,
   /** Oldingi eslatmadan keyin ikkinchisigacha */
   nextAfterMs: 23 * HOUR,
-  /** Videoni ko'rgandan (oxirgi faollikdan) keyin «darslikni oling» eslatmasi */
-  upsellAfterMs: 24 * HOUR,
+  /** Videoni ko'rgandan (oxirgi faollikdan) keyin «Videoni ko'rdingizmi?» so'rovi */
+  watchAfterMs: 24 * HOUR,
+  /** Javob bosilmasa — so'rov shuncha vaqtdan keyin yana bir marta */
+  watchRepeatMs: 3 * 24 * HOUR,
   /** Buyurtma muddati tugashiga shuncha qolganda oxirgi to'lov eslatmasi */
   payLastBeforeExpiryMs: 12 * HOUR,
   /** Bitta odamga ikki eslatma orasidagi eng kam vaqt */
@@ -84,8 +87,8 @@ async function audience(now: Date, news = true): Promise<Prisma.UserWhereInput> 
 
 interface Message {
   key: TextKey;
-  /** Matnning o'zi «savolingiz bormi» deb so'raydi — oxiridagi sarlavha kerak emas */
-  noSupportTitle?: boolean;
+  /** Oxiriga telefon va Telegram qatorlari qo'shilmaydi (tugmali so'rov toza ko'rinsin) */
+  noFooter?: boolean;
   vars: Record<string, string>;
   markup: (lang: Lang, support: string | null) => InlineKeyboard | ReturnType<typeof phoneKeyboard> | undefined;
 }
@@ -107,7 +110,7 @@ async function deliver(api: Api, now: Date, seen: Set<bigint>, user: Recipient, 
   const body = await translate(lang, msg.key, { ism, ...msg.vars });
   if (!body.trim()) return false;
   const support = await getSupportUrl();
-  const text = joinParts([body, await contactFooter(lang, support, !msg.noSupportTitle)]);
+  const text = msg.noFooter ? body : joinParts([body, await contactFooter(lang, support, true)]);
 
   const row = await prisma.reminder.create({ data: { userId: user.id, orderId, kind, sendAt: now } });
   try {
@@ -122,7 +125,7 @@ async function deliver(api: Api, now: Date, seen: Set<bigint>, user: Recipient, 
 }
 
 /** Eslatma oxiri: «Savolingiz bo'lsa» + telefon (sozlamalardagi raqam) + Telegram profil */
-async function contactFooter(lang: Lang, support: string | null, withTitle: boolean): Promise<string | null> {
+export async function contactFooter(lang: Lang, support: string | null, withTitle: boolean): Promise<string | null> {
   const phone = await getSupportPhone();
   const lines = joinParts(
     [
@@ -183,41 +186,69 @@ async function phoneReminders(api: Api, now: Date, run: Run): Promise<number> {
 
 const OPEN_STATUSES = ["new", "receipt_sent"] as const;
 
-async function upsellReminders(api: Api, now: Date, run: Run): Promise<number> {
-  const users = await prisma.user.findMany({
-    where: {
-      AND: [
-        await audience(now),
-        {
-          phone: { not: null },
-          lastProduct: { not: null },
-          lastSeenAt: { lte: new Date(now.getTime() - REMINDER_RULES.upsellAfterMs), gte: new Date(now.getTime() - REMINDER_RULES.maxIdleMs) },
-          reminders: { none: { kind: "upsell" } },
-          // Ochiq buyurtmasi borlarga — to'lov eslatmasi (pastda); sotib olganlarga — hech narsa
-          orders: { none: { status: { in: [...OPEN_STATUSES, "approved", "joined"] } } },
-        },
-      ],
+/** «Videoni ko'rdingizmi?» tugmalari */
+function watchKeyboard(lang: Lang, code: string): InlineKeyboard {
+  return new InlineKeyboard()
+    .text(label(lang, "btn_watch_yes"), CB.watched("y", code))
+    .row()
+    .text(label(lang, "btn_watch_partial"), CB.watched("p", code))
+    .row()
+    .text(label(lang, "btn_watch_no"), CB.watched("n", code));
+}
+
+async function watchReminders(api: Api, now: Date, run: Run): Promise<number> {
+  const base = await audience(now);
+  const ago = (ms: number) => new Date(now.getTime() - ms);
+  // Javob bergan, buyurtma ochgan yoki sotib olganlarga so'rov yuborilmaydi
+  const waiting: Prisma.UserWhereInput = {
+    phone: { not: null },
+    lastProduct: { not: null },
+    watchAnswers: { none: {} },
+    orders: { none: { status: { in: [...OPEN_STATUSES, "approved", "joined"] } } },
+  };
+  const stages: { kind: ReminderKind; where: Prisma.UserWhereInput }[] = [
+    {
+      kind: "watch_1",
+      where: {
+        lastSeenAt: { lte: ago(REMINDER_RULES.watchAfterMs), gte: ago(REMINDER_RULES.maxIdleMs) },
+        // upsell — oldingi «savolingiz bormi» eslatmasini olganlar: ularga qayta yozilmaydi
+        reminders: { none: { kind: { in: ["upsell", "watch_1", "watch_2"] } } },
+      },
     },
-    select: RECIPIENT,
-    orderBy: { lastSeenAt: "desc" },
-    take: run.batch,
-  });
+    {
+      kind: "watch_2",
+      where: {
+        lastSeenAt: { lte: ago(REMINDER_RULES.idleMs) },
+        AND: [
+          { reminders: { some: { kind: "watch_1", sentAt: { lte: ago(REMINDER_RULES.watchRepeatMs) } } } },
+          { reminders: { none: { kind: "watch_2" } } },
+        ],
+      },
+    },
+  ];
   let sent = 0;
-  for (const user of users) {
-    const product = await getActiveProduct(user.lastProduct);
-    if (!product || (await checkOwnership(user.id, product)).kind !== "none") {
-      // Kurs sotuvdan olingan yoki boshqa yo'l bilan olingan — qayta-qayta tekshirilmasin (navbatni to'sib qo'ymasin)
-      await prisma.reminder.create({ data: { userId: user.id, kind: "upsell", sendAt: now, cancelledAt: now } });
-      continue;
-    }
-    const ok = await deliver(api, now, run.seen, user, "upsell", null, {
-      key: "reminder_upsell",
-      noSupportTitle: true,
-      vars: await courseVars(product),
-      markup: (lang, support) =>
-        supportButton(new InlineKeyboard().text(label(lang, "btn_reminder_video"), CB.product(product.code)), lang, support),
+  for (const stage of stages) {
+    const users = await prisma.user.findMany({
+      where: { AND: [base, stage.where, waiting] },
+      select: RECIPIENT,
+      orderBy: { lastSeenAt: "desc" },
+      take: run.batch,
     });
-    if (ok) sent++;
+    for (const user of users) {
+      const product = await getActiveProduct(user.lastProduct);
+      if (!product || (await checkOwnership(user.id, product)).kind !== "none") {
+        // Kurs sotuvdan olingan yoki boshqa yo'l bilan olingan — qayta-qayta tekshirilmasin (navbatni to'sib qo'ymasin)
+        await prisma.reminder.create({ data: { userId: user.id, kind: stage.kind, sendAt: now, cancelledAt: now } });
+        continue;
+      }
+      const ok = await deliver(api, now, run.seen, user, stage.kind, null, {
+        key: "reminder_watch",
+        noFooter: true,
+        vars: await courseVars(product),
+        markup: (lang) => watchKeyboard(lang, product.code),
+      });
+      if (ok) sent++;
+    }
   }
   return sent;
 }
@@ -294,15 +325,15 @@ export async function processReminders(
   api: Api,
   now: Date = new Date(),
   opts: { anyHour?: boolean; batch?: number } = {},
-): Promise<{ pay: number; phone: number; upsell: number }> {
-  if (!opts.anyHour && !isReminderHour(now)) return { pay: 0, phone: 0, upsell: 0 };
-  // Avval to'lov (eng muhim), keyin telefon va «darslikni oling»
+): Promise<{ pay: number; phone: number; watch: number }> {
+  if (!opts.anyHour && !isReminderHour(now)) return { pay: 0, phone: 0, watch: 0 };
+  // Avval to'lov (eng muhim), keyin telefon va «videoni ko'rdingizmi»
   const run: Run = { seen: new Set<bigint>(), batch: opts.batch ?? REMINDER_RULES.batch };
   const pay = await payReminders(api, now, run);
   const phone = await phoneReminders(api, now, run);
-  const upsell = await upsellReminders(api, now, run);
-  if (pay || phone || upsell) logger.info({ pay, phone, upsell }, "eslatmalar yuborildi");
-  return { pay, phone, upsell };
+  const watch = await watchReminders(api, now, run);
+  if (pay || phone || watch) logger.info({ pay, phone, watch }, "eslatmalar yuborildi");
+  return { pay, phone, watch };
 }
 
 /**

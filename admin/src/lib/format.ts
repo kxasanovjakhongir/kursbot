@@ -74,3 +74,10 @@ export function normalizeTelegramUsername(raw: string): string | null {
     .replace(/^@/, "");
   return /^[a-zA-Z](?:[a-zA-Z0-9]|_(?!_)){3,30}[a-zA-Z0-9]$/.test(s) ? s : null;
 }
+
+/** «Videoni ko'rdingizmi?» javobi */
+export const WATCH_ANSWER = {
+  yes: { label: "Ha, ko'rdim", tone: "green" },
+  partial: { label: "Qisman", tone: "yellow" },
+  no: { label: "Yo'q", tone: "red" },
+} as const;

@@ -104,12 +104,12 @@ describe.skipIf(!enabled)("eslatmalar: kimga va qachon yuboriladi", () => {
   });
 
   it("kechasi hech kimga yozilmaydi", async () => {
-    expect(await processReminders(fakeApi, new Date("2026-11-24T18:00:00Z"))).toEqual({ pay: 0, phone: 0, upsell: 0 });
+    expect(await processReminders(fakeApi, new Date("2026-11-24T18:00:00Z"))).toEqual({ pay: 0, phone: 0, watch: 0 });
     expect(sent).toHaveLength(0);
   });
 
   it("har biriga o'z kursi bo'yicha eslatma va admin lichkasi", async () => {
-    expect(await processReminders(fakeApi, NOON)).toEqual({ pay: 1, phone: 2, upsell: 1 });
+    expect(await processReminders(fakeApi, NOON)).toEqual({ pay: 1, phone: 2, watch: 1 });
     expect(sent.map((s) => s.chatId).sort()).toEqual([9001, 9003, 9004, 9008]);
 
     const [phone] = to(9001);
@@ -119,13 +119,12 @@ describe.skipIf(!enabled)("eslatmalar: kimga va qachon yuboriladi", () => {
     expect(phone.text).toContain("Savolingiz bo'lsa");
     expect(json(phone.markup)).toContain("request_contact");
 
-    const [upsell] = to(9003);
-    expect(upsell.text).toContain("4 bosqichda");
-    expect(upsell.text).toContain("Qanday savolingiz bor");
-    expect(upsell.text).toContain("+998 90 123 45 67");
-    expect(json(upsell.markup)).toContain('"p:r4"');
-    expect(json(upsell.markup)).not.toContain('"buy:r4"');
-    expect(json(upsell.markup)).toContain("https://t.me/verda_admin");
+    const [watch] = to(9003);
+    expect(watch.text).toContain("4 bosqichda");
+    expect(watch.text).toContain("videosini ko'rdingizmi");
+    expect(json(watch.markup)).toContain('"wa:y:r4"');
+    expect(json(watch.markup)).toContain('"wa:p:r4"');
+    expect(json(watch.markup)).toContain('"wa:n:r4"');
 
     const [pay] = to(9004);
     expect(pay.text).toContain("qonun qoidalari");
@@ -133,15 +132,15 @@ describe.skipIf(!enabled)("eslatmalar: kimga va qachon yuboriladi", () => {
   });
 
   it("takror yuborilmaydi; ~1 kundan keyin ikkinchi eslatma", async () => {
-    expect(await processReminders(fakeApi, at(10 * 60_000))).toEqual({ pay: 0, phone: 0, upsell: 0 });
+    expect(await processReminders(fakeApi, at(10 * 60_000))).toEqual({ pay: 0, phone: 0, watch: 0 });
     const next = at(24 * HOUR);
     // 9001 — 2-eslatma; 9002 (endi 1 soatdan ko'p jim) — 1-eslatma
-    expect(await processReminders(fakeApi, next)).toEqual({ pay: 1, phone: 2, upsell: 0 });
+    expect(await processReminders(fakeApi, next)).toEqual({ pay: 1, phone: 2, watch: 0 });
     expect(to(9001)).toHaveLength(2);
     expect(to(9002)).toHaveLength(1);
     expect(to(9005).length + to(9006).length + to(9007).length + to(9009).length + to(9010).length).toBe(0);
     expect(to(9008)).toHaveLength(1); // eski odam — faqat bitta eslatma
-    expect(to(9003)).toHaveLength(1); // «darslikni oling» — bir marta
+    expect(to(9003)).toHaveLength(1); // 3 kun o'tmagan — so'rov takrorlanmaydi
     expect(await prisma.reminder.count({ where: { sentAt: { not: null } } })).toBe(7);
   });
 
@@ -153,5 +152,31 @@ describe.skipIf(!enabled)("eslatmalar: kimga va qachon yuboriladi", () => {
     expect((await processReminders(fakeApi, at(62 * HOUR))).pay).toBe(0);
     expect(to(9004)).toHaveLength(2);
     expect(REMINDER_RULES.minGapMs).toBeGreaterThan(0);
+  });
+
+  it("«Videoni ko'rdingizmi?»: javob bosilmasa 3 kundan keyin yana bir marta; javob bergan va oldin eslatma olganlarga — yo'q", async () => {
+    const rules = await prisma.product.findUniqueOrThrow({ where: { code: "rq" } });
+    const watcher = (telegramId: bigint) =>
+      prisma.user.create({ data: { telegramId, firstName: "Vali", phone: "+998900000000", lastProduct: "rq", lastSeenAt: at(-25 * HOUR) } });
+    const [silent, answered, old] = await Promise.all([watcher(9101n), watcher(9102n), watcher(9103n)]);
+    // 9103 — oldingi «savolingiz bormi» eslatmasini olgan: yangi so'rov yuborilmaydi
+    await prisma.reminder.create({ data: { userId: old.id, kind: "upsell", sendAt: at(-HOUR), sentAt: at(-30 * 24 * HOUR) } });
+
+    await processReminders(fakeApi, NOON);
+    expect(to(9101)).toHaveLength(1);
+    expect(to(9102)).toHaveLength(1);
+    expect(to(9103)).toHaveLength(0);
+    await prisma.watchAnswer.create({ data: { userId: answered.id, productId: rules.id, answer: "yes" } });
+
+    await processReminders(fakeApi, at(2 * 24 * HOUR));
+    expect(to(9101)).toHaveLength(1);
+    await processReminders(fakeApi, at(3 * 24 * HOUR));
+    expect(to(9101)).toHaveLength(2);
+    expect(json(to(9101)[1].markup)).toContain('"wa:y:rq"');
+    expect(to(9102)).toHaveLength(1);
+    // Ikki martadan ortiq so'ralmaydi
+    await processReminders(fakeApi, at(7 * 24 * HOUR));
+    expect(to(9101)).toHaveLength(2);
+    expect(await prisma.reminder.count({ where: { userId: silent.id, kind: { in: ["watch_1", "watch_2"] } } })).toBe(2);
   });
 });

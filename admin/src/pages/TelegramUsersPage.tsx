@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, FileSpreadsheet, FileText, FileType2, Search, X } from "lucide-react";
 import { api, downloadFile, errorMessage } from "../lib/api";
-import { fmtDate, fmtSum, fullName, ORDER_STATUS, timeAgo } from "../lib/format";
+import { fmtDate, fmtSum, fullName, ORDER_STATUS, timeAgo, WATCH_ANSWER } from "../lib/format";
 import { useToast } from "../context/ToastContext";
 import type { Paged, TelegramUser, UserFilters } from "../lib/types";
 import { useAsync } from "../hooks/useAsync";
@@ -27,8 +27,10 @@ interface Filters {
   boughtProductId: string;
   /** To'lov (buyurtma) holati */
   paymentStatus: string;
+  /** «Videoni ko'rdingizmi?» javobi */
+  watch: string;
 }
-const NO_FILTERS: Filters = { status: "all", productId: "", source: "", campaign: "", purchased: "", registered: "", from: "", to: "", boughtProductId: "", paymentStatus: "" };
+const NO_FILTERS: Filters = { status: "all", productId: "", source: "", campaign: "", purchased: "", registered: "", from: "", to: "", boughtProductId: "", paymentStatus: "", watch: "" };
 
 type ExportFormat = "xlsx" | "docx" | "pdf";
 const EXPORTS: { format: ExportFormat; label: string; icon: typeof FileText }[] = [
@@ -55,6 +57,7 @@ function filterParams(f: Filters, q: string) {
     to: f.to ? nextDayStart(f.to) : undefined,
     boughtProductId: f.boughtProductId || undefined,
     paymentStatus: f.paymentStatus || undefined,
+    watch: f.watch || undefined,
   };
 }
 
@@ -184,6 +187,15 @@ export default function TelegramUsersPage() {
                 </option>
               ))}
             </Select>
+            <Select value={f.watch} onChange={(e) => update({ watch: e.target.value })} aria-label="Videoni ko'rdimi">
+              <option value="">Video javobi: hammasi</option>
+              {Object.entries(WATCH_ANSWER).map(([value, a]) => (
+                <option key={value} value={value}>
+                  {a.label}
+                </option>
+              ))}
+              <option value="none">Javob bermagan</option>
+            </Select>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
             <span>Qo'shilgan:</span>
@@ -217,6 +229,7 @@ export default function TelegramUsersPage() {
                       <Th>Holat</Th>
                       <Th title="Telefon raqamini ulashgan">Ro'yxat</Th>
                       <Th>Xarid</Th>
+                      <Th title="«Videoni ko'rdingizmi?» savoliga javobi">Video</Th>
                       <Th className="hidden md:table-cell">Qo'shilgan</Th>
                       <Th className="hidden md:table-cell">Oxirgi faollik</Th>
                       <Th />
@@ -251,6 +264,13 @@ export default function TelegramUsersPage() {
                               {u.purchase.count} ta · {fmtDate(u.purchase.lastAt)}
                             </div>
                           </>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
+                      </Td>
+                      <Td className="whitespace-nowrap">
+                        {u.watchAnswers?.[0] ? (
+                          <Badge tone={WATCH_ANSWER[u.watchAnswers[0].answer].tone}>{WATCH_ANSWER[u.watchAnswers[0].answer].label}</Badge>
                         ) : (
                           <span className="text-gray-400">—</span>
                         )}

@@ -72,7 +72,11 @@ export interface TelegramUser {
   firstLink?: { code: string; source: string; campaign: string | null; product: { title: string } } | null;
   /** To'langan buyurtmalar — ro'yxatda */
   purchase?: { count: number; amount: number; lastAt: string | null } | null;
+  /** «Videoni ko'rdingizmi?» javoblari (yangisi birinchi) */
+  watchAnswers?: { answer: WatchAnswer; answeredAt: string; product: { title: string } }[];
 }
+
+export type WatchAnswer = "yes" | "partial" | "no";
 
 export interface UserFilters {
   products: { id: number; title: string }[];

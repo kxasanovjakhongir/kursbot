@@ -10,7 +10,7 @@ import { sendRemindersNow } from "../services/reminders";
 async function main(): Promise<void> {
   const { token } = await resolveBotToken();
   const result = await sendRemindersNow(new Api(token));
-  console.log(result ? `yuborildi: to'lov ${result.pay}, video/raqam ${result.phone}, «darslikni oling» ${result.upsell}` : "fon vazifasi hozir ishlayapti — birozdan keyin qayta urinib ko'ring");
+  console.log(result ? `yuborildi: to'lov ${result.pay}, video/raqam ${result.phone}, «videoni ko'rdingizmi» ${result.watch}` : "fon vazifasi hozir ishlayapti — birozdan keyin qayta urinib ko'ring");
 }
 
 main()

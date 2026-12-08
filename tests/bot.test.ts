@@ -440,6 +440,35 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(hasButton(second, "nav:cat:1")).toBe(true);
   });
 
+  it("«Videoni ko'rdingizmi?»: javob saqlanadi, tugmalar olinadi va javobga mos xabar boradi", async () => {
+    await setSetting("support_username", "verda_admin");
+    await send(text("/start"), contact("+998901234567"));
+    const user = await prisma.user.findUniqueOrThrow({ where: { telegramId: BigInt(AZIZ.id) } });
+    const product = await prisma.product.findUniqueOrThrow({ where: { code: "4b" } });
+    const stored = () => prisma.watchAnswer.findUnique({ where: { userId_productId: { userId: user.id, productId: product.id } } });
+
+    calls = [];
+    await send(callback("wa:n:4b"));
+    expect((await stored())?.answer).toBe("no");
+    expect(calls.some((c) => c.method === "editMessageReplyMarkup")).toBe(true);
+    expect(textOf(lastScreen())).toContain("Hechqisi yo'q");
+    expect(hasButton(lastScreen(), "p:4b")).toBe(true);
+    expect(buttons(lastScreen()).some((b) => b.url === "https://t.me/verda_admin")).toBe(true);
+
+    await send(callback("wa:p:4b"));
+    expect((await stored())?.answer).toBe("partial");
+    expect(textOf(lastScreen())).toContain("Yaxshi boshlabsiz");
+    expect(hasButton(lastScreen(), "p:4b")).toBe(true);
+
+    await send(callback("wa:y:4b"));
+    expect((await stored())?.answer).toBe("yes");
+    expect(textOf(lastScreen())).toContain("Juda yaxshi");
+    expect(hasButton(lastScreen(), "p:4b")).toBe(false);
+    expect(buttons(lastScreen()).map((b) => b.url)).toEqual(["https://t.me/verda_admin"]);
+    expect(await prisma.watchAnswer.count()).toBe(1);
+    expect(await prisma.event.count({ where: { name: "video_answer" } })).toBe(3);
+  });
+
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {
     await send(text("/start"), contact("+998901234567"));
     calls = [];

@@ -211,8 +211,10 @@ export const uz = {
     "⏳ {ism}, <b>{mahsulot}</b> darsligi videosi sizni kutyapti.\n\nPastdagi «📱 Raqamni yuborish» tugmasini bosing — video shu zahoti keladi 👇",
   reminder_phone_generic:
     "👋 {ism}, darsliklarni ko'rish uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing 👇",
-  reminder_upsell:
-    "{ism}, <b>{mahsulot}</b> darsligi videosini ko'rdingiz 🙂\n\nQanday savolingiz bor? Bemalol qo'ng'iroq qiling yoki Telegramda yozing — hammasiga javob beramiz.",
+  reminder_watch: "{ism}, <b>{mahsulot}</b> videosini ko'rdingizmi? 🙂\n\nPastdagi tugmalardan birini bosing 👇",
+  watch_yes: "Juda yaxshi! 👍\n\nSavolingiz bo'lsa, admin bilan bog'laning — hammasiga javob beramiz.",
+  watch_partial: "Yaxshi boshlabsiz 👏\n\nTo'liq tasavvur hosil bo'lishi uchun oxirigacha ko'rib chiqing.\n\nSavol tug'ilsa, adminga yozing 👇",
+  watch_no: "Hechqisi yo'q 🙂\n\nBo'sh vaqtingizda ko'rib chiqing: bugun ajratgan bir necha daqiqangiz keyin ancha vaqtingizni tejaydi.\n\nPastdagi tugmani bosing 👇",
   reminder_pay_1:
     "🧾 {ism}, <b>{mahsulot}</b> darsligi buyurtmangiz ochiq — to'lov hali qilinmagan.\n\nTo'lov ma'lumotlarini ko'rish uchun pastdagi tugmani bosing 👇",
   reminder_pay_2:
@@ -223,7 +225,10 @@ export const uz = {
   reminder_support_phone: "📞 Telefon: {telefon}",
   reminder_support_telegram: "💬 Telegram: {kontakt}",
   btn_reminder_pay: "💳 To'lovga o'tish",
-  btn_reminder_video: "🎥 Videoni qayta ko'rish",
+  btn_watch_yes: "✅ Ha, ko'rdim",
+  btn_watch_partial: "🕒 Qisman ko'rdim",
+  btn_watch_no: "❌ Yo'q, ko'rmadim",
+  btn_watch_video: "🎥 Videoni ko'rish",
 };
 
 export type Messages = typeof uz;

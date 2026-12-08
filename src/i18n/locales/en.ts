@@ -186,8 +186,10 @@ export const en: Messages = {
     "👋 {ism}, you chose the <b>{mahsulot}</b> course but haven't watched the intro video yet.\n\n🎥 Tap «📱 Share phone number» below — the video will arrive right away 👇",
   reminder_phone_2: "⏳ {ism}, the <b>{mahsulot}</b> video is waiting for you.\n\nTap «📱 Share phone number» below — the video will arrive right away 👇",
   reminder_phone_generic: "👋 {ism}, to see the courses, tap «📱 Share phone number» below 👇",
-  reminder_upsell:
-    "{ism}, you watched the <b>{mahsulot}</b> video 🙂\n\nAny questions? Call us or write on Telegram — we'll answer them all.",
+  reminder_watch: "{ism}, did you watch the <b>{mahsulot}</b> video? 🙂\n\nTap one of the buttons below 👇",
+  watch_yes: "Great! 👍\n\nIf you have questions, contact the admin — we will answer them all.",
+  watch_partial: "Good start 👏\n\nWatch it to the end to get the full picture.\n\nIf you have questions, write to the admin 👇",
+  watch_no: "No problem 🙂\n\nWatch it when you have time: a few minutes today will save you much more later.\n\nTap the button below 👇",
   reminder_pay_1: "🧾 {ism}, your <b>{mahsulot}</b> order is open — payment hasn't been made yet.\n\nTap the button below to see the payment details 👇",
   reminder_pay_2: "⏳ {ism}, your <b>{mahsulot}</b> order is still unpaid.\n\nOnce you pay, you get access to the lessons right away 👇",
   reminder_pay_3: "⚠️ {ism}, your <b>{mahsulot}</b> order expires at <b>{vaqt}</b>.\n\nPay with the button below to make it in time 👇",
@@ -195,5 +197,8 @@ export const en: Messages = {
   reminder_support_phone: "📞 Phone: {telefon}",
   reminder_support_telegram: "💬 Telegram: {kontakt}",
   btn_reminder_pay: "💳 Go to payment",
-  btn_reminder_video: "🎥 Watch the video again",
+  btn_watch_yes: "✅ Yes, I watched it",
+  btn_watch_partial: "🕒 Watched partly",
+  btn_watch_no: "❌ No, not yet",
+  btn_watch_video: "🎥 Watch the video",
 };

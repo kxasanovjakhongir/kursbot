@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../lib/api";
-import { fmtDateTime, fmtSum, fullName, ORDER_STATUS } from "../lib/format";
+import { fmtDateTime, fmtSum, fullName, ORDER_STATUS, WATCH_ANSWER } from "../lib/format";
 import type { ChatMessage, Paged, TelegramUserDetail } from "../lib/types";
 import { useAsync } from "../hooks/useAsync";
 import { MessageTable } from "../components/MessageTable";
@@ -72,6 +72,18 @@ export default function TelegramUserDetailPage() {
                   <Info label="Manba (birinchi)">{u.firstSource ?? "—"}</Info>
                   <Info label="Yangiliklar">{u.newsEnabled ? "Obuna" : "O'chirgan"}</Info>
                   <Info label="Bildirishnomalar">{u._count.notifications}</Info>
+                  <Info label="Videoni ko'rdimi">
+                    {u.watchAnswers?.length
+                      ? u.watchAnswers.map((a) => (
+                          <div key={a.product.title}>
+                            <Badge tone={WATCH_ANSWER[a.answer].tone}>{WATCH_ANSWER[a.answer].label}</Badge>
+                            <span className="ml-1 text-xs font-normal text-gray-500">
+                              {a.product.title} · {fmtDateTime(a.answeredAt)}
+                            </span>
+                          </div>
+                        ))
+                      : "—"}
+                  </Info>
                   {u.isBanned && <Info label="Cheklangan">{fmtDateTime(u.bannedAt)}</Info>}
                 </dl>
               </Card>

@@ -53,6 +53,16 @@ enum ReminderKind {
   // Kursni tanlagan, telefon bermagan (videoni ko'rmagan) — 1- va 2-eslatma
   phone_1
   phone_2
+  // Videoni ko'rgan, darslikni olmagan: «Videoni ko'rdingizmi?» — 1- va (javob bo'lmasa) 2-so'rov
+  watch_1
+  watch_2
+}
+
+// «Videoni ko'rdingizmi?» javobi
+enum WatchAnswerValue {
+  yes
+  partial
+  no
 }
 
 enum AdminRole {
@@ -166,6 +176,7 @@ model User {
   messages            Message[]
   broadcastRecipients BroadcastRecipient[]
   notifications       Notification[]
+  watchAnswers WatchAnswer[]
 
   @@index([createdAt])
   @@index([lastSeenAt])
@@ -210,6 +221,7 @@ model Product {
   promos     PromoCode[]
   broadcasts Broadcast[]
   lessons    Lesson[]
+  watchAnswers WatchAnswer[]
 
   @@map("products")
 }
@@ -808,4 +820,18 @@ model Lesson {
   @@unique([productId, telegramFileUniqueId])
   @@index([productId, sortOrder])
   @@map("lessons")
+}
+
+/// Mijozning «Videoni ko'rdingizmi?» savoliga javobi (har kurs bo'yicha oxirgisi)
+model WatchAnswer {
+  userId     BigInt           @map("user_id")
+  productId  Int              @map("product_id")
+  answer     WatchAnswerValue
+  answeredAt DateTime         @default(now()) @map("answered_at")
+  user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product    Product          @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@index([answer])
+  @@map("watch_answers")
 }

@@ -170,12 +170,14 @@ export interface UserSearch {
   boughtProductId?: number;
   /** Shu holatdagi buyurtmasi borlar (to'lov holati) */
   paymentStatus?: OrderStatus;
+  /** «Videoni ko'rdingizmi?» javobi; none — so'ralgan, javob bermagan */
+  watch?: "yes" | "partial" | "no" | "none";
 }
 
 export type UserFilter = Omit<UserSearch, "page" | "pageSize">;
 
 /** Ro'yxat (admin panel) va export uchun yagona filtr */
-export async function buildUserWhere({ q, status, productId, source, campaign, purchased, registered, from, to, boughtProductId, paymentStatus }: UserFilter): Promise<Prisma.UserWhereInput> {
+export async function buildUserWhere({ q, status, productId, source, campaign, purchased, registered, from, to, boughtProductId, paymentStatus, watch }: UserFilter): Promise<Prisma.UserWhereInput> {
   const where: Prisma.UserWhereInput = { isBot: false };
   const and: Prisma.UserWhereInput[] = [];
   // Kurs: shu kurs linki orqali kelgan yoki oxirgi ko'rgan kursi shu
@@ -192,6 +194,8 @@ export async function buildUserWhere({ q, status, productId, source, campaign, p
   }
   if (boughtProductId) and.push({ orders: { some: { productId: boughtProductId, status: { in: PAID_STATUSES } } } });
   if (paymentStatus) and.push({ orders: { some: { status: paymentStatus } } });
+  if (watch === "none") and.push({ reminders: { some: { kind: { in: ["watch_1", "watch_2"] }, sentAt: { not: null } } }, watchAnswers: { none: {} } });
+  else if (watch) and.push({ watchAnswers: { some: { answer: watch } } });
   if (registered !== undefined) and.push({ phone: registered ? { not: null } : null });
   if (from || to) and.push({ createdAt: { ...(from ? { gte: from } : {}), ...(to ? { lt: to } : {}) } });
   if (and.length) where.AND = and;
@@ -238,6 +242,7 @@ export async function searchUsers({ page, pageSize, ...filter }: UserSearch) {
         createdAt: true,
         lastSeenAt: true,
         firstLink: { select: { code: true, source: true, campaign: true, product: { select: { title: true } } } },
+        watchAnswers: { select: { answer: true, answeredAt: true, product: { select: { title: true } } }, orderBy: { answeredAt: "desc" } },
       },
     }),
     prisma.user.count({ where }),

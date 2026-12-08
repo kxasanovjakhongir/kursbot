@@ -12,7 +12,8 @@ import { parseStartPayload } from "../../lib/deeplink";
 import { normalizePhone, parseTypedPhone } from "../../lib/phone";
 import { recordStart, setPhone, setLastProduct, displayName, markBlocked } from "../../services/users";
 import { hasCourseAccess, isBlockedError, isUnavailableFileError, lessonPosition, sendLesson } from "../../services/lessons";
-import { checkOwnership, getActiveProduct, getViewableProduct, listActiveProducts } from "../../services/products";
+import { checkOwnership, getActiveProduct, getProductByCode, getViewableProduct, listActiveProducts } from "../../services/products";
+import { contactFooter } from "../../services/reminders";
 import { recordLinkVisit, resolveEntry } from "../../services/campaignLinks";
 import { applyCurrentPrice, cancelOrder, createFreePayOrder, createOrder, FREE_PAY_MAX, FREE_PAY_MIN } from "../../services/orders";
 import { clickEnabled, onlinePaymentsEnabled, paymeEnabled } from "../../config";
@@ -349,6 +350,34 @@ pm.callbackQuery(/^p:([\w-]{1,32})$/, async (ctx) => {
     return showCatalog(ctx);
   }
   await presentProduct(ctx, product);
+});
+
+// «Videoni ko'rdingizmi?» javobi: saqlanadi (panelda ko'rinadi) va javobga qarab xabar boradi
+const WATCH_ANSWERS = { y: "yes", p: "partial", n: "no" } as const;
+
+pm.callbackQuery(/^wa:(y|p|n):([A-Za-z0-9_~-]{1,32})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const answer = WATCH_ANSWERS[ctx.match[1] as keyof typeof WATCH_ANSWERS];
+  const product = await getProductByCode(ctx.match[2]);
+  if (!product) return showCatalog(ctx);
+  const userId = ctx.user!.id;
+  await prisma.watchAnswer.upsert({
+    where: { userId_productId: { userId, productId: product.id } },
+    create: { userId, productId: product.id, answer },
+    update: { answer, answeredAt: new Date() },
+  });
+  await trackEvent(userId, "video_answer", { product: product.code, answer });
+  // Javob berildi — tugmalar olib tashlanadi (qayta bosilmasin)
+  await ctx.editMessageReplyMarkup().catch(() => undefined);
+
+  const body = await ctx.t(`watch_${answer}`);
+  if (!body.trim()) return;
+  const support = await getSupportUrl();
+  const kb = new InlineKeyboard();
+  if (answer !== "yes") kb.text(ctx.label("btn_watch_video"), CB.product(product.code)).row();
+  if (support) kb.url(ctx.label("btn_contact_admin"), support);
+  const text = answer === "yes" ? joinParts([body, await contactFooter(ctx.lang, support, false)]) : body;
+  await ctx.reply(text, { parse_mode: "HTML", reply_markup: kb });
 });
 
 // Kurs bo'limlari: 📚 Kurs haqida · 💰 Narxi · 🎓 Dastur · 👨‍🏫 O'qituvchi

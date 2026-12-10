@@ -15,6 +15,7 @@ import { REJECT_REASONS, type RejectReasonCode } from "../../services/texts";
 import { label, translate } from "../../i18n";
 import { displayName, userLang } from "../../services/users";
 import { prisma } from "../../db";
+import { funnelEvent } from "../../services/funnel";
 
 /**
  * Chekni tasdiqlash / rad etish — Telegram tugmalari ham, admin panel ham shu funksiyalarni chaqiradi.
@@ -73,6 +74,8 @@ export async function deliverApproved(api: Api, orderId: bigint): Promise<void> 
   await trackEvent(order.userId, "approved", { orderId: orderId.toString(), product: order.product.code, method: order.paymentMethod });
   // To'lov CRM'ga: mijoz xabari va kirishga to'sqinlik qilmaydi (xatolar faqat logga)
   void sendPaymentToCrm(orderId);
+  // Funnel sayt (Meta Ads): sotuv — order_id bo'yicha Meta ikki marta hisoblamaydi
+  void funnelEvent(order.user, { type: "purchase", value: order.amount, currency: "UZS", orderId: orderId.toString() });
 
   // «Erkin to'lov» (mijoz o'zi yozgan summa): kurs ochilmaydi — faqat to'lov qabul qilingani haqida xabar
   if (isFreePay(order)) {

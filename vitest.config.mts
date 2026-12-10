@@ -19,6 +19,8 @@ export default defineConfig({
       SMTP_PASS: "",
       MAIL_FROM: "",
       CRM_WEBHOOK_URL: "",
+      FUNNEL_URL: "",
+      FUNNEL_BOT_SECRET: "",
     },
     // nodemailer har bir testda mock — real SMTP serverga ulanish imkonsiz
     setupFiles: ["tests/setup.ts"],

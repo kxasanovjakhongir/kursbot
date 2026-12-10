@@ -15,6 +15,7 @@ import { hasCourseAccess, isBlockedError, isUnavailableFileError, lessonPosition
 import { checkOwnership, getActiveProduct, getProductByCode, getViewableProduct, listActiveProducts } from "../../services/products";
 import { contactFooter } from "../../services/reminders";
 import { recordLinkVisit, resolveEntry } from "../../services/campaignLinks";
+import { funnelEvent, funnelStart } from "../../services/funnel";
 import { applyCurrentPrice, cancelOrder, createFreePayOrder, createOrder, FREE_PAY_MAX, FREE_PAY_MIN } from "../../services/orders";
 import { clickEnabled, onlinePaymentsEnabled, paymeEnabled } from "../../config";
 import { clickCheckoutUrl } from "../../services/payments/click";
@@ -105,6 +106,8 @@ async function presentProduct(ctx: BotContext, product: Product): Promise<void> 
     }
   }
   if (!videoSent) await render(ctx, await productScreen(ctx, product));
+  // Funnel sayt (Meta Ads): video ko'rsatildi — har kurs videosi bir marta hisoblanadi
+  else void funnelEvent(user, { type: "video", step: product.code });
   // "Kurs ko'rildi" (funnel bosqichi); link — qaysi reklama orqali
   await trackEvent(user.id, "product_view", { product: product.code, link: user.lastLinkId ?? null, via: "bot" });
 }
@@ -194,6 +197,7 @@ pm.command("start", async (ctx) => {
   if ((ctx.match?.trim().toLowerCase() ?? "") === FREE_PAY_PAYLOAD) {
     const user = await recordStart(ctx.user!, null, "erkin_tolov");
     ctx.user = user;
+    void funnelStart(user, null);
     await trackEvent(user.id, "start", { product: null, source: "erkin_tolov", link: null, campaign: null, method: null });
     if (!user.phone) {
       pendingFreePay.set(Number(user.telegramId), true);
@@ -207,6 +211,7 @@ pm.command("start", async (ctx) => {
     if (product) {
       const user = await recordStart(ctx.user!, product.code, "tolov_link");
       ctx.user = user;
+      void funnelStart(user, null);
       await trackEvent(user.id, "start", { product: product.code, source: "tolov_link", link: null, campaign: null, method: null });
       await setLastProduct(user, product.code);
       if (user.phone) void sendCourseToCrm(user, product.title);
@@ -221,13 +226,16 @@ pm.command("start", async (ctx) => {
   const user = await recordStart(ctx.user!, product?.code ?? null, source);
   ctx.user = user;
   if (link) await recordLinkVisit(user, link, "bot", ctx.isNewUser);
+  // Funnel sayt (Meta Ads): har /start yuboriladi; saytdan kelgan bo'lsa token bilan — reklama klikiga bog'lanadi
+  const funnel = entry.kind === "product" ? (entry.funnel ?? null) : null;
+  void funnelStart(user, funnel?.token ?? null);
   // method — tracking sahifasi Telegramni qaysi usul bilan ochgani (qaysi usul ishlashini o'lchash uchun)
   const method = entry.kind === "product" ? (entry.method ?? null) : null;
   await trackEvent(user.id, "start", { product: product?.code ?? null, source, link: link?.code ?? null, campaign: link?.campaign ?? null, method });
 
   if (product) {
     // Telefon bo'lmasa askPhone o'zi mahsulot nomi bilan salomlashadi
-    if (link && user.phone) await ctx.reply(await ctx.t("link_welcome", { ism: firstName(user), mahsulot: await displayCourseName(product.title) }), { parse_mode: "HTML" });
+    if ((link || funnel) && user.phone) await ctx.reply(await ctx.t("link_welcome", { ism: firstName(user), mahsulot: await displayCourseName(product.title) }), { parse_mode: "HTML" });
     return presentProduct(ctx, product);
   }
   // Noto'g'ri, o'chirilgan yoki eskirgan havola — tushuntirish va umumiy katalog
@@ -264,6 +272,8 @@ async function savePhone(ctx: BotContext, phone: string, isForeign: boolean, typ
   // CRM'ga lid (fon rejimida — CRM sekin yoki ishlamasa ham foydalanuvchi kutmaydi), qaysi kurs orqali kelgani bilan
   const product = await getActiveProduct(user.lastProduct);
   void sendLeadToCrm(user, { yonalish: product ? crmCourseName(product.title) : null });
+  // Funnel sayt (Meta Ads): lid — faqat birinchi marta raqam berganda
+  if (!hadPhone) void funnelEvent(user, { type: "lead", phone });
 
   // Profildan raqamni yangilash
   if (hadPhone) {

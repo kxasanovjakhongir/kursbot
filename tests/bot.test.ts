@@ -393,6 +393,17 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(await prisma.event.count({ where: { name: "product_view", payload: { path: ["product"], equals: "qd" } } })).toBe(1);
   });
 
+  it("funnel sayt tokeni (start=qDi8ZpEjLq1c): qaysi saytdan kelgani yoziladi, raqamdan keyin o'sha mavzudagi kurs", async () => {
+    await prisma.product.create({ data: { code: "323", title: "Kompaniyani ichki qonun qoidalari", price: 1_800_000, channelId: -1003n, sortOrder: 3 } });
+    await send(text("/start qDi8ZpEjLq1c"));
+    expect(textOf(lastScreen()).toLowerCase()).toContain("qonun qoidalari");
+    const start = await prisma.event.findFirstOrThrow({ where: { name: "start" } });
+    expect(start.payload).toMatchObject({ product: "323", source: "sayt_qoidalar" });
+    calls = [];
+    await send(contact("+998901234567"));
+    expect(await prisma.event.count({ where: { name: "product_view", payload: { path: ["product"], equals: "323" } } })).toBe(1);
+  });
+
   it("raqamni qo'lda yozish: qabul qilinadi va o'sha kurs ko'rsatiladi; raqamga o'xshamagan matn — ko'rsatma", async () => {
     await send(text("/start qd"));
     calls = [];

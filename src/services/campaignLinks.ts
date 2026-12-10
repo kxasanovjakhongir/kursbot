@@ -5,6 +5,7 @@ import { config } from "../config";
 import { parseStartPayload } from "../lib/deeplink";
 import { getActiveProduct } from "./products";
 import { PAID_STATUSES } from "./orders";
+import { parseFunnelToken, type FunnelEntry } from "./funnel";
 
 /**
  * Kampaniya (deep link) havolalari: t.me/<bot>?start=<kod>.
@@ -31,7 +32,7 @@ export type LinkWithProduct = CampaignLink & { product: Product };
 
 export type Entry =
   | { kind: "none" }
-  | { kind: "product"; product: Product; source: string; link: LinkWithProduct | null; method?: number | null }
+  | { kind: "product"; product: Product; source: string; link: LinkWithProduct | null; method?: number | null; funnel?: FunnelEntry | null }
   | { kind: "unavailable" };
 
 /**
@@ -64,6 +65,12 @@ export async function resolveEntry(payload: string | null | undefined): Promise<
   }
   if (link) {
     return link.isActive && link.product.isActive ? { kind: "product", product: link.product, source: link.source, link, method } : { kind: "unavailable" };
+  }
+  // Funnel sayt tokeni (qDi8ZpEjLq1c): qaysi saytdan kelgan bo'lsa, o'sha mavzudagi kurs
+  const funnel = parseFunnelToken(raw);
+  if (funnel) {
+    const product = await getActiveProduct(funnel.productCode);
+    return product ? { kind: "product", product, source: `sayt_${funnel.offer}`, link: null, funnel } : { kind: "unavailable" };
   }
   // Eski format: <mahsulot>_<manba>
   const { productCode, source } = parseStartPayload(raw);

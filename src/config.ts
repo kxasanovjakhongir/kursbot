@@ -137,6 +137,17 @@ const schema = z.object({
     .optional()
     .or(z.literal("").transform(() => undefined)),
 
+  // --- Funnel sayt (verda-funnel: offer sahifalari + Meta Conversions API) ---
+  // Bot start / video / raqam / to'lov voqealarini shu serverga yuboradi. Ikkalasi ham bo'lsa yoqiladi
+  FUNNEL_URL: z
+    .string()
+    .url()
+    .refine((u) => u.startsWith("https://"), "https:// bilan boshlanishi kerak")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
+  // Funnel server .env dagi BOT_SECRET bilan bir xil (X-Bot-Secret header)
+  FUNNEL_BOT_SECRET: z.string().trim().optional().or(z.literal("").transform(() => undefined)),
+
   // --- Onlayn to'lov: Payme (Merchant API) ---
   // Kabinet (merchant.paycom.uz) → kassa ID va kalit. Ikkalasi bo'lsa Payme yoqiladi
   PAYME_MERCHANT_ID: optionalStr,

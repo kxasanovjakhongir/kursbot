@@ -15,7 +15,7 @@ import { hasCourseAccess, isBlockedError, isUnavailableFileError, lessonPosition
 import { checkOwnership, getActiveProduct, getProductByCode, getViewableProduct, listActiveProducts } from "../../services/products";
 import { contactFooter } from "../../services/reminders";
 import { recordLinkVisit, resolveEntry } from "../../services/campaignLinks";
-import { funnelEvent, funnelStart } from "../../services/funnel";
+import { funnelEvent, funnelStart, funnelVideoStep } from "../../services/funnel";
 import { applyCurrentPrice, cancelOrder, createFreePayOrder, createOrder, FREE_PAY_MAX, FREE_PAY_MIN } from "../../services/orders";
 import { clickEnabled, onlinePaymentsEnabled, paymeEnabled } from "../../config";
 import { clickCheckoutUrl } from "../../services/payments/click";
@@ -107,7 +107,7 @@ async function presentProduct(ctx: BotContext, product: Product): Promise<void> 
   }
   if (!videoSent) await render(ctx, await productScreen(ctx, product));
   // Funnel sayt (Meta Ads): video ko'rsatildi — har kurs videosi bir marta hisoblanadi
-  else void funnelEvent(user, { type: "video", step: product.code });
+  else void funnelEvent(user, { type: "video", step: funnelVideoStep(product.code) });
   // "Kurs ko'rildi" (funnel bosqichi); link — qaysi reklama orqali
   await trackEvent(user.id, "product_view", { product: product.code, link: user.lastLinkId ?? null, via: "bot" });
 }
@@ -197,7 +197,7 @@ pm.command("start", async (ctx) => {
   if ((ctx.match?.trim().toLowerCase() ?? "") === FREE_PAY_PAYLOAD) {
     const user = await recordStart(ctx.user!, null, "erkin_tolov");
     ctx.user = user;
-    void funnelStart(user, null);
+    void funnelStart({ ...user, languageCode: ctx.from?.language_code }, null);
     await trackEvent(user.id, "start", { product: null, source: "erkin_tolov", link: null, campaign: null, method: null });
     if (!user.phone) {
       pendingFreePay.set(Number(user.telegramId), true);
@@ -211,7 +211,7 @@ pm.command("start", async (ctx) => {
     if (product) {
       const user = await recordStart(ctx.user!, product.code, "tolov_link");
       ctx.user = user;
-      void funnelStart(user, null);
+      void funnelStart({ ...user, languageCode: ctx.from?.language_code }, null);
       await trackEvent(user.id, "start", { product: product.code, source: "tolov_link", link: null, campaign: null, method: null });
       await setLastProduct(user, product.code);
       if (user.phone) void sendCourseToCrm(user, product.title);
@@ -222,13 +222,14 @@ pm.command("start", async (ctx) => {
   const entry = await resolveEntry(ctx.match);
   const product = entry.kind === "product" ? entry.product : null;
   const link = entry.kind === "product" ? entry.link : null;
-  const source = entry.kind === "product" ? entry.source : parseStartPayload(ctx.match).source;
+  const source =
+    entry.kind === "product" ? entry.source : entry.kind === "funnel" ? `sayt_${entry.funnel.offer}` : parseStartPayload(ctx.match).source;
   const user = await recordStart(ctx.user!, product?.code ?? null, source);
   ctx.user = user;
   if (link) await recordLinkVisit(user, link, "bot", ctx.isNewUser);
   // Funnel sayt (Meta Ads): har /start yuboriladi; saytdan kelgan bo'lsa token bilan — reklama klikiga bog'lanadi
-  const funnel = entry.kind === "product" ? (entry.funnel ?? null) : null;
-  void funnelStart(user, funnel?.token ?? null);
+  const funnel = entry.kind === "product" ? (entry.funnel ?? null) : entry.kind === "funnel" ? entry.funnel : null;
+  void funnelStart({ ...user, languageCode: ctx.from?.language_code }, funnel?.token ?? null);
   // method — tracking sahifasi Telegramni qaysi usul bilan ochgani (qaysi usul ishlashini o'lchash uchun)
   const method = entry.kind === "product" ? (entry.method ?? null) : null;
   await trackEvent(user.id, "start", { product: product?.code ?? null, source, link: link?.code ?? null, campaign: link?.campaign ?? null, method });
@@ -245,7 +246,8 @@ pm.command("start", async (ctx) => {
     // Reklamadan kelib (/start <kod>) raqam bermagan odam keyin oddiy /start bossa (Telegram ko'pincha 1–2 soniyada
     // ikkinchi bo'sh /start yuboradi) — kurs eslab qolinadi: raqam yuborilishi bilan o'sha kurs videosi ketadi.
     // Ilgari bu yerda kurs o'chirilardi va odam video o'rniga katalog olardi.
-    const pending = entry.kind === "unavailable" ? null : await getActiveProduct(user.lastProduct);
+    // Funnel saytning darsliksiz sahifasidan (xodimlar, vaqt, bonus) — raqamdan keyin katalog, eski kurs emas
+    const pending = entry.kind === "unavailable" || entry.kind === "funnel" ? null : await getActiveProduct(user.lastProduct);
     if (!pending && user.lastProduct !== null) ctx.user = await prisma.user.update({ where: { id: user.id }, data: { lastProduct: null } });
     await askPhone(ctx, pending);
     return;

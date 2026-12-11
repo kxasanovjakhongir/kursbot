@@ -18,23 +18,31 @@ import { logger } from "../lib/logger";
 export const FUNNEL_TOKEN_RE = /^[bqxvm][A-Za-z0-9]{11}$/;
 
 /**
- * Sayt (offer) → bot kursi. Mavzusi bo'yicha:
- * boshqaruv, vaqt → «1. Kompaniyani 4 bosqichda boshqarish»;
- * qoidalar, xodimlar, bonus → «2. Kompaniyani ichki qonun qoidalari».
+ * Sayt (offer) → bot kursi (sayt dasturchisi bilan kelishilgan, BOT_FIX 11.12.2026):
+ * boshqaruv → «1. Kompaniyani 4 bosqichda boshqarish»; qoidalar → «2. Kompaniyani ichki qonun qoidalari»;
+ * xodimlar, vaqt, bonus — darslik yo'q: raqamdan keyin «Darsliklar» ro'yxati.
  */
-const OFFERS: Record<string, { offer: string; productCode: string }> = {
+const OFFERS: Record<string, { offer: string; productCode: string | null }> = {
   b: { offer: "boshqaruv", productCode: "1" },
-  v: { offer: "vaqt", productCode: "1" },
   q: { offer: "qoidalar", productCode: "323" },
-  x: { offer: "xodimlar", productCode: "323" },
-  m: { offer: "bonus", productCode: "323" },
+  x: { offer: "xodimlar", productCode: null },
+  v: { offer: "vaqt", productCode: null },
+  m: { offer: "bonus", productCode: null },
 };
+
+/** Funnel hisobotidagi video bosqichi: 1-darslik → 1, 2-darslik → 2 */
+const VIDEO_STEPS: Record<string, string> = { "1": "1", "323": "2" };
+
+export function funnelVideoStep(productCode: string): string {
+  return VIDEO_STEPS[productCode] ?? productCode;
+}
 
 export interface FunnelEntry {
   token: string;
   /** boshqaruv | qoidalar | xodimlar | vaqt | bonus */
   offer: string;
-  productCode: string;
+  /** null — bu sahifa uchun darslik yo'q */
+  productCode: string | null;
 }
 
 /** start parametri funnel tokenimi — qaysi sayt va qaysi kurs */
@@ -45,7 +53,7 @@ export function parseFunnelToken(payload: string | null | undefined): FunnelEntr
   return o ? { token, offer: o.offer, productCode: o.productCode } : null;
 }
 
-type FunnelUser = Pick<User, "telegramId" | "username" | "firstName" | "lastName">;
+type FunnelUser = Pick<User, "telegramId" | "username" | "firstName" | "lastName"> & { languageCode?: string | null };
 
 export type FunnelEvent =
   | { type: "video"; step: string }
@@ -93,6 +101,7 @@ function startBody(user: FunnelUser, token: string | null): object {
     username: user.username ?? undefined,
     first_name: user.firstName ?? undefined,
     last_name: user.lastName ?? undefined,
+    language_code: user.languageCode ?? undefined,
   };
 }
 

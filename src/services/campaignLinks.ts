@@ -33,7 +33,9 @@ export type LinkWithProduct = CampaignLink & { product: Product };
 export type Entry =
   | { kind: "none" }
   | { kind: "product"; product: Product; source: string; link: LinkWithProduct | null; method?: number | null; funnel?: FunnelEntry | null }
-  | { kind: "unavailable" };
+  | { kind: "unavailable" }
+  /** Funnel saytdan, lekin bu sahifa uchun darslik yo'q (yoki o'chirilgan) — oddiy kirish, raqamdan keyin katalog */
+  | { kind: "funnel"; funnel: FunnelEntry };
 
 /**
  * Tracking sahifasi Telegramni qaysi usul bilan ochganini start kodining oxiriga qo'shadi: "<kod>-m<N>"
@@ -69,8 +71,8 @@ export async function resolveEntry(payload: string | null | undefined): Promise<
   // Funnel sayt tokeni (qDi8ZpEjLq1c): qaysi saytdan kelgan bo'lsa, o'sha mavzudagi kurs
   const funnel = parseFunnelToken(raw);
   if (funnel) {
-    const product = await getActiveProduct(funnel.productCode);
-    return product ? { kind: "product", product, source: `sayt_${funnel.offer}`, link: null, funnel } : { kind: "unavailable" };
+    const product = funnel.productCode ? await getActiveProduct(funnel.productCode) : null;
+    return product ? { kind: "product", product, source: `sayt_${funnel.offer}`, link: null, funnel } : { kind: "funnel", funnel };
   }
   // Eski format: <mahsulot>_<manba>
   const { productCode, source } = parseStartPayload(raw);

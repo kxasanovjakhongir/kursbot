@@ -404,6 +404,18 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(await prisma.event.count({ where: { name: "product_view", payload: { path: ["product"], equals: "323" } } })).toBe(1);
   });
 
+  it("funnel saytning darsliksiz sahifasi (start=xAb3xK9pLmZ2): «noto'g'ri havola» yo'q, raqamdan keyin Darsliklar ro'yxati", async () => {
+    await send(text("/start qd"), text("/start xAb3xK9pLmZ2"));
+    expect(calls.some((c) => /noto'g'ri|eskirgan/i.test(textOf(c)))).toBe(false);
+    const start = await prisma.event.findFirstOrThrow({ where: { name: "start" }, orderBy: { id: "desc" } });
+    expect(start.payload).toMatchObject({ product: null, source: "sayt_xodimlar" });
+    calls = [];
+    await send(contact("+998901234567"));
+    // Oldingi reklamadagi kurs emas — katalog
+    expect(await prisma.event.count({ where: { name: "product_view" } })).toBe(0);
+    expect(hasButton(lastScreen(), "p:4b") && hasButton(lastScreen(), "p:qd")).toBe(true);
+  });
+
   it("raqamni qo'lda yozish: qabul qilinadi va o'sha kurs ko'rsatiladi; raqamga o'xshamagan matn — ko'rsatma", async () => {
     await send(text("/start qd"));
     calls = [];

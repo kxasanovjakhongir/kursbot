@@ -18,16 +18,17 @@ import { logger } from "../lib/logger";
 export const FUNNEL_TOKEN_RE = /^[bqxvm][A-Za-z0-9]{11}$/;
 
 /**
- * Sayt (offer) → bot kursi (sayt dasturchisi bilan kelishilgan, BOT_FIX 11.12.2026):
- * boshqaruv → «1. Kompaniyani 4 bosqichda boshqarish»; qoidalar → «2. Kompaniyani ichki qonun qoidalari»;
- * xodimlar, vaqt, bonus — darslik yo'q: raqamdan keyin «Darsliklar» ro'yxati.
+ * Sayt (offer) → bot kursi, mavzusi bo'yicha (egasi tanlagan, 11.12.2026):
+ * boshqaruv, vaqt («4 bosqichli tartib») → «1. Kompaniyani 4 bosqichda boshqarish»;
+ * qoidalar, xodimlar (hisobot, blankalar), bonus (jarimasiz intizom) → «2. Kompaniyani ichki qonun qoidalari».
+ * productCode null bo'lsa — raqamdan keyin «Darsliklar» ro'yxati.
  */
 const OFFERS: Record<string, { offer: string; productCode: string | null }> = {
   b: { offer: "boshqaruv", productCode: "1" },
   q: { offer: "qoidalar", productCode: "323" },
-  x: { offer: "xodimlar", productCode: null },
-  v: { offer: "vaqt", productCode: null },
-  m: { offer: "bonus", productCode: null },
+  x: { offer: "xodimlar", productCode: "323" },
+  v: { offer: "vaqt", productCode: "1" },
+  m: { offer: "bonus", productCode: "323" },
 };
 
 /** Funnel hisobotidagi video bosqichi: 1-darslik → 1, 2-darslik → 2 */

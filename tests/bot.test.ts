@@ -404,7 +404,7 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(await prisma.event.count({ where: { name: "product_view", payload: { path: ["product"], equals: "323" } } })).toBe(1);
   });
 
-  it("funnel saytning darsliksiz sahifasi (start=xAb3xK9pLmZ2): «noto'g'ri havola» yo'q, raqamdan keyin Darsliklar ro'yxati", async () => {
+  it("funnel sayt sahifasining darsligi botda yo'q (start=xAb3xK9pLmZ2): «noto'g'ri havola» yo'q, raqamdan keyin Darsliklar ro'yxati", async () => {
     await send(text("/start qd"), text("/start xAb3xK9pLmZ2"));
     expect(calls.some((c) => /noto'g'ri|eskirgan/i.test(textOf(c)))).toBe(false);
     const start = await prisma.event.findFirstOrThrow({ where: { name: "start" }, orderBy: { id: "desc" } });

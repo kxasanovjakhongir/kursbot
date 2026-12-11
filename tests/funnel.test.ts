@@ -10,10 +10,10 @@ describe("funnel token", () => {
   it("offer harfi bo'yicha sayt va kurs aniqlanadi", () => {
     expect(parseFunnelToken("qDi8ZpEjLq1c")).toEqual({ token: "qDi8ZpEjLq1c", offer: "qoidalar", productCode: "323" });
     expect(parseFunnelToken("bA1b2C3d4E5f")).toMatchObject({ offer: "boshqaruv", productCode: "1" });
-    // Darsliksiz sahifalar — raqamdan keyin katalog
-    expect(parseFunnelToken("vA1b2C3d4E5f")).toMatchObject({ offer: "vaqt", productCode: null });
-    expect(parseFunnelToken("xA1b2C3d4E5f")).toMatchObject({ offer: "xodimlar", productCode: null });
-    expect(parseFunnelToken("mA1b2C3d4E5f")).toMatchObject({ offer: "bonus", productCode: null });
+    // Mavzusi yaqin darslik
+    expect(parseFunnelToken("vA1b2C3d4E5f")).toMatchObject({ offer: "vaqt", productCode: "1" });
+    expect(parseFunnelToken("xA1b2C3d4E5f")).toMatchObject({ offer: "xodimlar", productCode: "323" });
+    expect(parseFunnelToken("mA1b2C3d4E5f")).toMatchObject({ offer: "bonus", productCode: "323" });
   });
   it("video bosqichi: 1-darslik → 1, 2-darslik → 2", () => {
     expect(funnelVideoStep("1")).toBe("1");

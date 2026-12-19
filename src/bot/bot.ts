@@ -14,7 +14,7 @@ import { adminMenu } from "./admin/menu";
 import { adminsManage } from "./admin/adminsManage";
 import { adminLessons } from "./admin/lessons";
 import { adminExport } from "./admin/export";
-import { adminNoteBroadcast } from "./admin/noteBroadcast";
+import { adminNoteBroadcast, adminVideoIntake } from "./admin/noteBroadcast";
 import { accessGuard } from "./middleware/accessGuard";
 import { autoAnswerCallbacks } from "./middleware/autoAnswer";
 import { errorBoundary, handleBotError, RetryLaterError } from "./middleware/errorBoundary";
@@ -89,6 +89,7 @@ export function createBot(token: string, options: CreateBotOptions = {}): Bot<Bo
   bot.use(accessGuard); // cheklangan foydalanuvchi va maintenance
 
   // --- Handlerlar. Admin buyruqlari va tugmalari mijoz oqimidan oldin ---
+  bot.use(adminVideoIntake); // «Xabar tarqatish» yoqilgan bo'lsa admin yuborgan video — darslarga emas, tarqatishga (eng birinchi)
   bot.use(adminCommands);
   bot.use(adminMenu);
   bot.use(adminsManage); // adminlarni qo'shish/o'zgartirish (ID kiritish kutilayotgan xabar ham shu yerda)

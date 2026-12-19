@@ -44,6 +44,9 @@ Video: botga videoni yuboring va mahsulotni tanlang
 /cards, /addcard &lt;16 raqam&gt; &lt;egasi&gt;
 /delcard &lt;id&gt;, /cardon &lt;id&gt;, /cardoff &lt;id&gt;
 
+<b>Xabar tarqatish</b>
+/tarqat — oddiy yoki dumaloq videoni yuboring, ostidagi tugma qaysi darslikni ochishini, matnni va kimga borishini tanlang (dumaloq videoni /tarqatsiz ham yuborsa bo'ladi)
+
 <b>Adminlar</b> (super admin)
 /admins, /addadmin &lt;telegram_id&gt; [super], /deladmin &lt;telegram_id&gt; — yoki 🛠 Admin panel → 👥 Adminlar (tugmalar bilan)
 /setgroup — admin guruhida yozing (cheklar shu guruhga keladi)`;

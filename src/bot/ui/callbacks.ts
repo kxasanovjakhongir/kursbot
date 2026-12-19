@@ -47,6 +47,7 @@ export const CB = {
   adminHelp: "ap:help",
   adminLessons: "ap:lessons",
   adminExport: "ap:export",
+  adminBroadcast: "ap:bcast",
   adminPending: "adm:pending",
 } as const;
 

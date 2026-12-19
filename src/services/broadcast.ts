@@ -32,6 +32,8 @@ export interface CreateBroadcastInput {
   idempotencyKey: string;
   createdById: number | null;
   media: BroadcastMedia | null;
+  /** Telegram'da allaqachon turgan fayl (masalan botga yuborilgan video) — qayta yuklanmaydi */
+  fileId?: string | null;
   /** Matndan oldin yuboriladigan dumaloq video (file_id) */
   videoNoteId?: string | null;
   /** Matn ostidagi inline tugma */
@@ -165,11 +167,11 @@ export async function createBroadcast(api: Api, input: CreateBroadcastInput): Pr
   if (existing) return { broadcast: existing, created: false, notFound: [] };
 
   if (input.messageType === "text" && !input.text?.trim()) throw new BroadcastInputError("Xabar matni bo'sh");
-  if (input.messageType !== "text" && !input.media) throw new BroadcastInputError("Fayl yuklanmagan");
+  if (input.messageType !== "text" && !input.media && !input.fileId) throw new BroadcastInputError("Fayl yuklanmagan");
 
   const { ids, notFound } = await resolveRecipientIds(input);
   if (ids.length === 0) throw new BroadcastInputError("Qabul qiluvchilar topilmadi");
-  const fileId = input.media ? await uploadMedia(api, input.messageType, input.media) : null;
+  const fileId = input.fileId ?? (input.media ? await uploadMedia(api, input.messageType, input.media) : null);
 
   const broadcast = await prisma.$transaction(async (tx) => {
     const b = await tx.broadcast.create({
@@ -222,20 +224,21 @@ async function sendOne(
   const buf = mediaBuffers.get(b.id);
   const media = b.fileId ?? (buf ? new InputFile(buf.buffer, buf.fileName) : null);
   if (b.messageType !== "text" && !media) throw new Error("Media fayl mavjud emas");
+  const button = b.buttonText && b.buttonData ? { text: b.buttonText, callback_data: b.buttonData } : null;
+  const reply_markup = button ? { inline_keyboard: [[button]] } : undefined;
 
   switch (b.messageType) {
     case "text": {
       if (b.videoNoteId) await sendVideoNote(api, chatId, b.videoNoteId);
-      const button = b.buttonText && b.buttonData ? { text: b.buttonText, callback_data: b.buttonData } : null;
-      const m = await api.sendMessage(chatId, text ?? "", button ? { reply_markup: { inline_keyboard: [[button]] } } : undefined);
+      const m = await api.sendMessage(chatId, text ?? "", reply_markup ? { reply_markup } : undefined);
       return { messageId: m.message_id, fileId: null };
     }
     case "photo": {
-      const m = await api.sendPhoto(chatId, media!, { caption });
+      const m = await api.sendPhoto(chatId, media!, { caption, reply_markup });
       return { messageId: m.message_id, fileId: m.photo.at(-1)?.file_id ?? null };
     }
     case "video": {
-      const m = await api.sendVideo(chatId, media!, { caption });
+      const m = await api.sendVideo(chatId, media!, { caption, reply_markup, supports_streaming: true });
       return { messageId: m.message_id, fileId: m.video.file_id };
     }
     case "document": {

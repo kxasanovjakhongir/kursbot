@@ -322,6 +322,11 @@ export function isEscape(text: string): boolean {
   return text.startsWith("/") || menuLabels.has(text);
 }
 
+/** Boshqa oqim (masalan, video tarqatish) boshlanganda yarim qolgan «dars qo'shish» holati yutib yubormasin */
+export async function clearLessonFlow(userId: number): Promise<void> {
+  await flow.delete(userId);
+}
+
 async function handleText(ctx: BotContext, text: string, state: NonNullable<Awaited<ReturnType<typeof flow.get>>>): Promise<boolean> {
   const id = ctx.from!.id;
   if (state.step === "await_title") {

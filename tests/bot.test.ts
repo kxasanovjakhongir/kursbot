@@ -130,6 +130,13 @@ function videoNote(from: TgUser = AZIZ): Update {
   };
 }
 
+function video(from: TgUser = AZIZ): Update {
+  return {
+    update_id: updateId++,
+    message: { message_id: ++seq, date: now(), chat: chatOf(from), from, video: { file_id: "video1", file_unique_id: "u2", width: 720, height: 1280, duration: 60 } },
+  };
+}
+
 function callback(data: string, from: TgUser = AZIZ): Update {
   return {
     update_id: updateId++,
@@ -531,6 +538,41 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
     // Qiziqmaganga bormaydi
     expect(calls.some((c) => c.method === "sendVideoNote" && c.payload.chat_id === ADMIN.id)).toBe(false);
+  });
+
+  it("oddiy video broadcast: «Xabar tarqatish» bosilgandan keyingina; video + izoh + tugma bitta xabarda, tanlangan auditoriyaga", async () => {
+    await send(text("/start"), contact("+998901234567"), callback("p:qd"), text("/start", ADMIN));
+    const offered = () => calls.some((c) => buttons(c).some((b) => b.callback_data === "bc:c:qd"));
+    // Tugma bosilmagan: admin yuborgan video tarqatishga olinmaydi (darslar oqimiga ketadi)
+    calls = [];
+    await send(video(ADMIN));
+    expect(offered()).toBe(false);
+
+    await send(callback("ap:bcast", ADMIN));
+    expect(textOf(lastScreen())).toContain("Xabar tarqatish");
+    calls = [];
+    await send(video(ADMIN));
+    expect(offered()).toBe(true);
+    await send(callback("bc:c:qd", ADMIN), text("{ism}, darslikni ko'ring 👇", ADMIN));
+    // Ko'rinish: video, izohda adminning ismi, ostida tugma
+    const preview = calls.find((c) => c.method === "sendVideo" && c.payload.chat_id === ADMIN.id)!;
+    expect(preview.payload.caption).toBe("Admin, darslikni ko'ring 👇");
+    expect(hasButton(preview, "p:qd")).toBe(true);
+    expect(await prisma.broadcast.count()).toBe(0);
+
+    await send(callback("bc:a:i", ADMIN));
+    expect(textOf(lastScreen())).toContain("1 kishi");
+    calls = [];
+    await send(callback("bc:go:i", ADMIN), callback("bc:go:i", ADMIN));
+    await vi.waitFor(async () => expect((await prisma.broadcast.findFirstOrThrow()).status).toBe("completed"), { timeout: 10_000 });
+    expect(await prisma.broadcast.count()).toBe(1);
+    const toAziz = calls.filter((c) => c.payload.chat_id === AZIZ.id);
+    expect(toAziz.map((c) => c.method)).toEqual(["sendVideo"]);
+    expect(toAziz[0].payload.video).toBe("video1");
+    expect(toAziz[0].payload.caption).toBe("Aziz, darslikni ko'ring 👇");
+    expect(hasButton(toAziz[0], "p:qd")).toBe(true);
+    expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
+    expect(calls.some((c) => c.method === "sendVideo" && c.payload.chat_id === ADMIN.id)).toBe(false);
   });
 
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {

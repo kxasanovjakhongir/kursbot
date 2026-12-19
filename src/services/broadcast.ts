@@ -64,7 +64,9 @@ export interface AudienceFilter {
 
 /**
  * Auditoriya bo'yicha qabul qiluvchilar. Admin cheklagan foydalanuvchilar hech qachon kirmaydi;
- * ommaviy auditoriyalarda yangiliklardan voz kechganlar ham chiqariladi (nomma-nom tanlanganlar va adminlar bundan mustasno).
+ * ommaviy auditoriyalarda yangiliklardan voz kechganlar va botni bloklaganlar (ularga xabar yetmaydi) ham
+ * chiqariladi — shuning uchun «umumiy» ham, «sotib olmaganlar» ham bir xil asosda sanaladi
+ * (faqat «all» hammani, bloklaganlarni ham oladi; nomma-nom tanlanganlar va adminlar bundan mustasno).
  */
 async function resolveRecipientIds({ audience, recipients, productId }: AudienceFilter): Promise<{ ids: bigint[]; notFound: string[] }> {
   const base: Prisma.UserWhereInput = { isBot: false, isBanned: false };
@@ -81,12 +83,12 @@ async function resolveRecipientIds({ audience, recipients, productId }: Audience
     case "active":
       return idsOf({ ...mass, isBlocked: false });
     case "buyers":
-      return idsOf({ ...mass, orders: { some: { status: { in: PAID_STATUSES } } } });
+      return idsOf({ ...mass, isBlocked: false, orders: { some: { status: { in: PAID_STATUSES } } } });
     case "non_buyers":
-      return idsOf({ ...mass, orders: { none: { status: { in: PAID_STATUSES } } } });
+      return idsOf({ ...mass, isBlocked: false, orders: { none: { status: { in: PAID_STATUSES } } } });
     case "product":
       if (!productId) throw new BroadcastInputError("Mahsulot tanlanmagan");
-      return idsOf({ ...mass, grants: { some: { productId, revokedAt: null, trial: false } } });
+      return idsOf({ ...mass, isBlocked: false, grants: { some: { productId, revokedAt: null, trial: false } } });
     case "interested": {
       // Shu darslik linkidan kelgan, uni ochib ko'rgan yoki buyurtma ochgan — lekin hali sotib olmagan
       const product = productId ? await prisma.product.findUnique({ where: { id: productId }, select: { code: true } }) : null;

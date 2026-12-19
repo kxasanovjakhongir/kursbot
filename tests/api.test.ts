@@ -519,6 +519,12 @@ describe.skipIf(!enabled)("admin API", () => {
     const count = async (qs: string) => (await request(app).get(`/api/broadcast/recipients-count?${qs}`).set(auth)).body.count as number;
     const product = await prisma.product.findUniqueOrThrow({ where: { code: "4b" } });
 
+    // Botni bloklaganlarga xabar yetmaydi — ommaviy auditoriyaga (umumiy bilan bir xil asosda) kirmaydi
+    await prisma.user.update({ where: { telegramId: 1002n }, data: { isBlocked: true } });
+    expect(await count("audience=non_buyers")).toBe(0);
+    expect(await count("audience=active")).toBe(1);
+    await prisma.user.update({ where: { telegramId: 1002n }, data: { isBlocked: false } });
+
     // Ali — tasdiqlangan xaridi bor (yuqoridagi test), Vali — yo'q
     expect(await count("audience=buyers")).toBe(1);
     expect(await count("audience=non_buyers")).toBe(1);

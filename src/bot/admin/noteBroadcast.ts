@@ -1,5 +1,6 @@
 import { Composer, InlineKeyboard } from "grammy";
-import type { BroadcastAudience } from "@prisma/client";
+import type { Message } from "grammy/types";
+import type { BroadcastAudience, MessageType } from "@prisma/client";
 import type { BotContext } from "../context";
 import { label } from "../../i18n";
 import { TtlMap } from "../../lib/ttlMap";
@@ -15,13 +16,16 @@ import { CB } from "../ui/callbacks";
 import { clearLessonFlow, isEscape } from "./lessons";
 
 /**
- * Video bilan ommaviy xabar ("broadcast.send"). Admin botga dumaloq video (krujok) yoki oddiy video yuboradi
- * (yoki forward qiladi) → ostidagi tugma qaysi darslikni ochishini tanlaydi → matn yozadi → ko'rinishini ko'radi →
- * auditoriya → tasdiq. Mijozga video va tugmali matn botning o'z nomidan boradi («forward» yozuvisiz).
- * Yuborish — odatdagi broadcast navbati (panelda tarixi bor).
+ * Botdan ommaviy xabar ("broadcast.send"). Admin «📣 Xabar tarqatish» (yoki /tarqat) bosadi va botga istalgan xabarni
+ * yuboradi yoki forward qiladi → ostiga darslik tugmasi (yoki tugmasiz) → ko'rinishini ko'radi → auditoriya → tasdiq.
+ * Mijozga hammasi botning o'z nomidan boradi («forward» yozuvisiz). Yuborish — odatdagi broadcast navbati.
  *
- * Krujok o'zi aniq — darrov qabul qilinadi. Oddiy videoni esa bot darslar va tanishtiruv videosi uchun ham qabul
- * qiladi, shuning uchun u faqat «📣 Xabar tarqatish» tugmasi yoki /tarqat bosilgandan keyin tarqatishga olinadi.
+ * - dumaloq video (krujok) — keyin matn yoziladi, krujok va tugmali matn alohida boradi ({ism} bilan);
+ * - izohsiz oddiy video — keyin matn yoziladi, u video izohiga tushadi ({ism} bilan);
+ * - boshqa har qanday xabar (matn, rasm, izohli video, fayl, ovoz, kanal posti) — aynan nusxasi boradi (copyMessage).
+ *
+ * Krujokni «Xabar tarqatish»siz ham yuborsa bo'ladi. Qolganlari faqat shu tugmadan keyin olinadi: aks holda video
+ * darslar oqimiga, rasm chek oqimiga, matn odatdagi menyuga tegishli.
  */
 export const adminNoteBroadcast = new Composer<BotContext>();
 export const adminVideoIntake = new Composer<BotContext>();
@@ -30,15 +34,26 @@ const senders = adminNoteBroadcast.chatType("private").filter(filterSender);
 const intake = adminVideoIntake.chatType("private").filter(filterSender);
 
 interface Draft {
-  /** note — dumaloq video (alohida xabar), video — oddiy video (matn uning izohi) */
-  kind: "note" | "video";
-  fileId: string;
-  code?: string;
+  /** note — krujok + alohida matn; video — izohsiz video, matn izohga; copy — xabarning aynan nusxasi */
+  kind: "note" | "video" | "copy";
+  fileId?: string;
+  /** copy: manba chat va xabar */
+  chatId?: number;
+  messageId?: number;
+  messageType?: MessageType;
+  /** copy: panel tarixida ko'rinadigan matn (izoh) */
+  preview?: string | null;
+  /** Tugma ochadigan darslik; null — tugmasiz; undefined — hali tanlanmagan */
+  code?: string | null;
   text?: string;
+  /** Ko'rinish ko'rsatildi — auditoriya tanlash mumkin */
+  ready?: boolean;
 }
 const drafts = new TtlMap<number, Draft>(60 * 60_000, 100);
-/** «Xabar tarqatish» bosilgan adminlar: keyingi yuborgan oddiy videosi tarqatishga olinadi */
+/** «Xabar tarqatish» bosilgan adminlar: keyingi yuborgan xabari tarqatishga olinadi */
 const armed = new TtlMap<number, true>(10 * 60_000, 100);
+/** Albom bir nechta update bo'lib keladi — ogohlantirish bir marta */
+const albumWarned = new TtlMap<string, true>(60_000, 100);
 
 /** Telegram izohi 1024 belgigacha; {ism} o'rniga ism qo'yilganda ham sig'sin */
 const CAPTION_MAX = 900;
@@ -52,47 +67,77 @@ type AudienceKey = keyof typeof AUDIENCES;
 
 const cancelKb = () => new InlineKeyboard().text("❌ Bekor qilish", "bc:x");
 /** Auditoriya soni; «qiziqqanlar» tanlangan darslik bo'yicha hisoblanadi */
-const count = async (key: AudienceKey, productId: number) => (await countRecipients({ audience: AUDIENCES[key].audience, recipients: [], productId })).count;
+const count = async (key: AudienceKey, productId: number | null) => (await countRecipients({ audience: AUDIENCES[key].audience, recipients: [], productId })).count;
 const textMax = (d: Draft) => (d.kind === "video" ? CAPTION_MAX : TEXT_MAX);
+const watchButton = (code: string | null | undefined) => (code ? new InlineKeyboard().text(label("uz", "btn_watch_video"), CB.product(code)) : undefined);
 
-async function askVideo(ctx: BotContext): Promise<void> {
+function typeOf(msg: Message): MessageType {
+  if (msg.text !== undefined) return "text";
+  if (msg.photo) return "photo";
+  if (msg.video) return "video";
+  if (msg.document) return "document";
+  return "other";
+}
+
+async function askMessage(ctx: BotContext): Promise<void> {
   armed.set(ctx.from!.id, true);
   drafts.take(ctx.from!.id);
   await clearLessonFlow(ctx.from!.id);
   await ctx.reply(
-    "📣 <b>Xabar tarqatish</b>\n\nVideoni shu chatga yuboring yoki Telegramdagi videoni forward qiling — <b>oddiy video</b> ham, <b>dumaloq video</b> ham bo'ladi.\n\n" +
-      "Keyin ostidagi tugma qaysi darslikni ochishini, matnni va kimga yuborilishini tanlaysiz. Mijozga hammasi botdan keladi (forward yozuvisiz).",
+    "📣 <b>Xabar tarqatish</b>\n\nXabarni shu chatga yuboring yoki Telegramdan <b>forward</b> qiling: matn, rasm, video, krujok, fayl, ovozli xabar, kanal posti — istalgani.\n\n" +
+      "• Matnli xabar, rasm, izohli video — <b>aynan o'zidek</b> boradi.\n" +
+      "• Izohsiz video yoki krujok — matnni keyin yozasiz ({ism} bilan).\n\n" +
+      "Keyin ostiga darslik tugmasi qo'shish va kimga yuborishni tanlaysiz. Mijozga hammasi botdan keladi, «forward» yozuvisiz.",
     { parse_mode: "HTML", reply_markup: cancelKb() },
   );
 }
 
 intake.callbackQuery(CB.adminBroadcast, async (ctx) => {
   await ctx.answerCallbackQuery();
-  await askVideo(ctx);
+  await askMessage(ctx);
 });
-intake.command("tarqat", askVideo);
+intake.command("tarqat", askMessage);
 
-// Oddiy video: faqat «Xabar tarqatish» yoqilgan bo'lsa (aks holda — darslar / tanishtiruv videosi oqimi)
-intake.on("message:video", async (ctx, next) => {
-  if (!armed.take(ctx.from.id)) return next();
-  await startDraft(ctx, { kind: "video", fileId: ctx.message.video.file_id });
-});
-
-// Boshqa xabar (matn, rasm, boshqa buyruq) yuborilsa — yoqilgan holat o'chadi: keyingi darslik videosi tasodifan tarqatilmaydi
+// «Xabar tarqatish» yoqilgan bo'lsa — keyingi xabar (har qanday turdagi) tarqatishga olinadi
 intake.on("message", async (ctx, next) => {
-  armed.delete(ctx.from.id);
-  return next();
+  const id = ctx.from.id;
+  if (!armed.has(id)) return next();
+  const msg = ctx.message;
+  // Buyruq yoki menyu tugmasi — tarqatish bekor, xabar odatdagidek ishlanadi
+  if (msg.text !== undefined && !msg.forward_origin && isEscape(msg.text.trim())) {
+    armed.delete(id);
+    return next();
+  }
+  if (msg.media_group_id) {
+    if (!albumWarned.has(msg.media_group_id)) {
+      albumWarned.set(msg.media_group_id, true);
+      await ctx.reply("🖼 Albom (bir nechta rasm yoki video birga) hozircha tarqatilmaydi. Bitta rasm yoki videoni yuboring.", { reply_markup: cancelKb() });
+    }
+    return;
+  }
+  armed.delete(id);
+  if (msg.video_note) return startDraft(ctx, { kind: "note", fileId: msg.video_note.file_id });
+  if (msg.video && !msg.caption) return startDraft(ctx, { kind: "video", fileId: msg.video.file_id });
+  const preview = (msg.text ?? msg.caption ?? "").trim().slice(0, 1000) || null;
+  await startDraft(ctx, { kind: "copy", chatId: msg.chat.id, messageId: msg.message_id, messageType: typeOf(msg), preview });
 });
 
 async function startDraft(ctx: BotContext, draft: Draft): Promise<void> {
   drafts.set(ctx.from!.id, draft);
   const kb = new InlineKeyboard();
   for (const p of await listActiveProducts()) if (!p.deletedAt) kb.text(await displayCourseName(p.title), `bc:c:${p.code}`).row();
+  kb.text("➖ Tugmasiz", "bc:c:-").row();
   kb.text("❌ Bekor qilish", "bc:x");
-  const what = draft.kind === "note" ? "⭕️ Dumaloq video" : "🎬 Video";
-  await ctx.reply(`${what} qabul qilindi — uni hammaga bot nomidan yuborish mumkin.\n\nOstidagi tugma qaysi darslik videosini ochsin?`, { reply_markup: kb });
+  const what =
+    draft.kind === "note"
+      ? "⭕️ Dumaloq video qabul qilindi."
+      : draft.kind === "video"
+        ? "🎬 Video qabul qilindi."
+        : "✉️ Xabar qabul qilindi — u aynan shunday, botning o'z nomidan (forward yozuvisiz) boradi.";
+  await ctx.reply(`${what}\n\nOstiga qaysi darslik videosini ochadigan tugma qo'yamiz?`, { reply_markup: kb });
 }
 
+// Krujok «Xabar tarqatish»siz ham qabul qilinadi (u darslar oqimiga tegishli emas)
 senders.on("message:video_note", async (ctx) => {
   armed.take(ctx.from.id);
   await startDraft(ctx, { kind: "note", fileId: ctx.message.video_note.file_id });
@@ -101,12 +146,22 @@ senders.on("message:video_note", async (ctx) => {
 senders.callbackQuery(/^bc:c:([A-Za-z0-9_~-]{1,32})$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   const draft = drafts.get(ctx.from.id);
-  const product = await getActiveProduct(ctx.match[1]);
-  if (!draft || !product) return void (await ctx.reply("⌛️ Muddati o'tgan — videoni qaytadan yuboring."));
-  drafts.set(ctx.from.id, { kind: draft.kind, fileId: draft.fileId, code: product.code });
-  const sample = /qoida/i.test(product.title)
-    ? "{ism}, hali ham kompaniyangizga qonun-qoida joriy qilmagan bo'lsangiz va 22 daqiqalik darsligimizni ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇"
-    : "{ism}, 22 daqiqalik darsligimizni hali ham ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇";
+  const none = ctx.match[1] === "-";
+  const product = none ? null : await getActiveProduct(ctx.match[1]);
+  if (!draft || (!none && !product)) return void (await ctx.reply("⌛️ Muddati o'tgan — xabarni qaytadan yuboring."));
+  const code = product?.code ?? null;
+  await ctx.editMessageReplyMarkup().catch(() => undefined);
+  if (draft.kind === "copy") {
+    const updated = { ...draft, code, ready: true };
+    drafts.set(ctx.from.id, updated);
+    return showPreview(ctx, updated, product?.id ?? null);
+  }
+  drafts.set(ctx.from.id, { kind: draft.kind, fileId: draft.fileId, code });
+  const sample = !product
+    ? "{ism}, ..."
+    : /qoida/i.test(product.title)
+      ? "{ism}, hali ham kompaniyangizga qonun-qoida joriy qilmagan bo'lsangiz va 22 daqiqalik darsligimizni ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇"
+      : "{ism}, 22 daqiqalik darsligimizni hali ham ko'rmagan bo'lsangiz, pastdagi tugmani bosing 👇";
   const where = draft.kind === "video" ? "videoning ostiga (izoh sifatida, ko'pi bilan 900 belgi)" : "videodan keyin";
   await ctx.reply(`✍️ Endi ${where} boradigan matnni yozib yuboring.\n\nMatnda <b>{ism}</b> deb yozsangiz, har kimga o'z ismi chiqadi.\n\nNamuna (ustiga bossangiz nusxalanadi):\n<code>${escapeHtml(sample)}</code>`, {
     parse_mode: "HTML",
@@ -114,75 +169,100 @@ senders.callbackQuery(/^bc:c:([A-Za-z0-9_~-]{1,32})$/, async (ctx) => {
   });
 });
 
+/** Mijoz ko'radigan ko'rinishning aynan o'zi, keyin auditoriya tanlash */
+async function showPreview(ctx: BotContext, draft: Draft, productId: number | null): Promise<void> {
+  const kb = watchButton(draft.code);
+  if (draft.kind === "copy") {
+    try {
+      await ctx.api.copyMessage(ctx.chat!.id, draft.chatId!, draft.messageId!, kb ? { reply_markup: kb } : undefined);
+    } catch (err) {
+      drafts.take(ctx.from!.id);
+      logger.warn({ err }, "tarqatish: xabarni nusxalab bo'lmadi");
+      return void (await ctx.reply("❗️ Bu turdagi xabarni nusxalab bo'lmaydi (masalan, hikoya yoki himoyalangan kanal posti). Boshqa xabar yuboring: /tarqat"));
+    }
+  } else if (draft.kind === "video") {
+    await ctx.replyWithVideo(draft.fileId!, { caption: personalize(draft.text ?? "", ctx.user!), reply_markup: kb, supports_streaming: true });
+  } else {
+    await ctx.replyWithVideoNote(draft.fileId!);
+    await ctx.reply(personalize(draft.text ?? "", ctx.user!), { reply_markup: kb });
+  }
+  const keys: AudienceKey[] = draft.code ? ["i", "n", "a"] : ["n", "a"];
+  const audKb = new InlineKeyboard();
+  for (const key of keys) audKb.text(`${AUDIENCES[key].label} (${await count(key, productId)})`, `bc:a:${key}`).row();
+  audKb.text("❌ Bekor qilish", "bc:x");
+  const hint =
+    draft.kind === "copy"
+      ? "👆 Odamlarga aynan shunday boradi.\n\nKimga yuboramiz?\n\n⚠️ Yuborish tugaguncha bu chatdagi asl xabarni o'chirmang."
+      : "👆 Odamlarga shunday boradi ({ism} o'rnida har kimning o'z ismi chiqadi).\n\nKimga yuboramiz? (Matnni o'zgartirish uchun yangisini yozib yuboring.)";
+  await ctx.reply(hint, { reply_markup: audKb });
+}
+
 senders.on("message:text", async (ctx, next) => {
   const draft = drafts.get(ctx.from.id);
-  if (!draft?.code) return next();
+  // Faqat krujok / izohsiz video matni kutilayotganda (darslik tanlangan yoki «tugmasiz»)
+  if (!draft || draft.kind === "copy" || draft.code === undefined) return next();
   const text = ctx.message.text.trim();
   if (isEscape(text)) {
     // Buyruq yoki menyu tugmasi — qoralama bekor qilinadi
     drafts.take(ctx.from.id);
     return next();
   }
-  const product = await getActiveProduct(draft.code);
-  if (!product) return void (await ctx.reply("⌛️ Darslik topilmadi — videoni qaytadan yuboring."));
+  const product = draft.code ? await getActiveProduct(draft.code) : null;
+  if (draft.code && !product) return void (await ctx.reply("⌛️ Darslik topilmadi — xabarni qaytadan yuboring."));
   const max = textMax(draft);
   if (text.length > max) {
     const hint = draft.kind === "video" ? " (Telegram video izohini shuncha belgi bilan cheklaydi)" : "";
     return void (await ctx.reply(`Matn juda uzun (ko'pi bilan ${max} belgi)${hint}. Qisqartirib qayta yozing.`, { reply_markup: cancelKb() }));
   }
-  drafts.set(ctx.from.id, { ...draft, text });
-
-  // Mijoz ko'radigan ko'rinishning aynan o'zi
-  const button = new InlineKeyboard().text(label("uz", "btn_watch_video"), CB.product(draft.code));
-  if (draft.kind === "video") {
-    await ctx.replyWithVideo(draft.fileId, { caption: personalize(text, ctx.user!), reply_markup: button, supports_streaming: true });
-  } else {
-    await ctx.replyWithVideoNote(draft.fileId);
-    await ctx.reply(personalize(text, ctx.user!), { reply_markup: button });
-  }
-  const kb = new InlineKeyboard();
-  for (const key of Object.keys(AUDIENCES) as AudienceKey[]) kb.text(`${AUDIENCES[key].label} (${await count(key, product.id)})`, `bc:a:${key}`).row();
-  kb.text("❌ Bekor qilish", "bc:x");
-  await ctx.reply("👆 Odamlarga shunday boradi ({ism} o'rnida har kimning o'z ismi chiqadi).\n\nKimga yuboramiz? (Matnni o'zgartirish uchun yangisini yozib yuboring.)", { reply_markup: kb });
+  const updated = { ...draft, text, ready: true };
+  drafts.set(ctx.from.id, updated);
+  await showPreview(ctx, updated, product?.id ?? null);
 });
+
+/** Tayyor qoralama va (tugma bo'lsa) uning darsligi; muddati o'tgan bo'lsa null */
+async function readyDraft(draft: Draft | undefined): Promise<{ draft: Draft; productId: number | null; title: string | null } | null> {
+  if (!draft?.ready) return null;
+  if (!draft.code) return { draft, productId: null, title: null };
+  const product = await getActiveProduct(draft.code);
+  return product ? { draft, productId: product.id, title: product.title } : null;
+}
 
 senders.callbackQuery(/^bc:a:(i|n|a)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
   const key = ctx.match[1] as AudienceKey;
-  const draft = drafts.get(ctx.from.id);
-  const product = draft?.text && draft.code ? await getActiveProduct(draft.code) : null;
-  if (!product) return void (await ctx.reply("⌛️ Muddati o'tgan — videoni qaytadan yuboring."));
-  const name = key === "i" ? ` («${await displayCourseName(product.title)}»)` : "";
-  await ctx.reply(`${AUDIENCES[key].label}${name}: ${await count(key, product.id)} kishi.\n\nYuborilsinmi? Yuborilgan xabarni qaytarib bo'lmaydi.`, {
+  const r = await readyDraft(drafts.get(ctx.from.id));
+  if (!r || (key === "i" && !r.productId)) return void (await ctx.reply("⌛️ Muddati o'tgan — xabarni qaytadan yuboring: /tarqat"));
+  const name = key === "i" && r.title ? ` («${await displayCourseName(r.title)}»)` : "";
+  await ctx.reply(`${AUDIENCES[key].label}${name}: ${await count(key, r.productId)} kishi.\n\nYuborilsinmi? Xato bo'lsa, keyin /ochir bilan hammadan o'chirish mumkin.`, {
     reply_markup: new InlineKeyboard().text("✅ Ha, yubor", `bc:go:${key}`).text("❌ Yo'q", "bc:x"),
   });
 });
 
 senders.callbackQuery(/^bc:go:(i|n|a)$/, async (ctx) => {
   await ctx.answerCallbackQuery();
-  const { audience } = AUDIENCES[ctx.match[1] as AudienceKey];
+  const key = ctx.match[1] as AudienceKey;
+  const { audience } = AUDIENCES[key];
   // Qoralama darhol olinadi — tugma ikki marta bosilsa ham bir marta yuboriladi
-  const draft = drafts.take(ctx.from.id);
-  if (!draft?.text || !draft.code) return void (await ctx.reply("⌛️ Allaqachon yuborilgan yoki muddati o'tgan."));
+  const r = await readyDraft(drafts.take(ctx.from.id));
+  if (!r || (key === "i" && !r.productId)) return void (await ctx.reply("⌛️ Allaqachon yuborilgan yoki muddati o'tgan."));
   await ctx.editMessageReplyMarkup().catch(() => undefined);
-  const product = await getActiveProduct(draft.code);
-  if (!product) return void (await ctx.reply("⌛️ Darslik topilmadi — videoni qaytadan yuboring."));
-  const button = { text: label("uz", "btn_watch_video"), data: CB.product(draft.code) };
+  const { draft } = r;
   const { broadcast } = await createBroadcast(ctx.api, {
-    // Oddiy video: bitta xabar (video + izoh + tugma); krujok: krujok, keyin tugmali matn
-    messageType: draft.kind === "video" ? "video" : "text",
-    text: draft.text,
+    // Nusxa: aynan o'sha xabar; oddiy video: video + izoh + tugma; krujok: krujok, keyin tugmali matn
+    messageType: draft.kind === "copy" ? (draft.messageType ?? "other") : draft.kind === "video" ? "video" : "text",
+    text: draft.kind === "copy" ? (draft.preview ?? null) : (draft.text ?? null),
     audience,
     recipients: [],
-    productId: product.id,
+    productId: r.productId,
     idempotencyKey: `bot:${ctx.from.id}:${ctx.callbackQuery.message?.message_id ?? ctx.callbackQuery.id}`,
     createdById: null,
     media: null,
     fileId: draft.kind === "video" ? draft.fileId : null,
     videoNoteId: draft.kind === "note" ? draft.fileId : null,
-    button,
+    copy: draft.kind === "copy" ? { chatId: draft.chatId!, messageId: draft.messageId! } : null,
+    button: draft.code ? { text: label("uz", "btn_watch_video"), data: CB.product(draft.code) } : null,
   });
-  await audit(ctx.admin?.id ?? null, draft.kind === "video" ? "video_broadcast" : "note_broadcast", "broadcast", broadcast.id, null, { audience, total: broadcast.total });
+  await audit(ctx.admin?.id ?? null, `${draft.kind}_broadcast`, "broadcast", broadcast.id, null, { audience, total: broadcast.total });
   enqueueBroadcast(ctx.api);
   await ctx.reply(`✅ Yuborish boshlandi: ${broadcast.total} kishi (#${broadcast.id}).\nNatija: kursbot.uz → Broadcast tarixi.\nXato yuborgan bo'lsangiz — /ochir (hammadan o'chirib tashlaydi).`);
 });
@@ -198,7 +278,7 @@ senders.callbackQuery("bc:x", async (ctx) => {
 
 // ---------- Xato yuborilgan xabarni hammadan o'chirish ----------
 
-const TYPE_LABEL: Record<string, string> = { video: "🎬 video", photo: "🖼 rasm", text: "💬 matn", document: "📄 fayl" };
+const TYPE_LABEL: Record<string, string> = { video: "🎬 video", photo: "🖼 rasm", text: "💬 matn", document: "📄 fayl", other: "✉️ xabar" };
 const recalling = new Set<number>();
 
 async function describe(id: number): Promise<{ line: string; deletable: number } | null> {

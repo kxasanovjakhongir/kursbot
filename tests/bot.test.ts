@@ -62,6 +62,8 @@ function fakeResult(method: string, payload: Record<string, unknown>): unknown {
       return message();
     case "editMessageText":
       return { ...message(), message_id: Number(payload.message_id) };
+    case "copyMessage":
+      return { message_id: ++seq };
     case "getMe":
       return BOT_INFO;
     case "createChatInviteLink":
@@ -137,6 +139,25 @@ function video(from: TgUser = AZIZ): Update {
     update_id: updateId++,
     message: { message_id: ++seq, date: now(), chat: chatOf(from), from, video: { file_id: "video1", file_unique_id: "u2", width: 720, height: 1280, duration: 60 } },
   };
+}
+
+/** Telegram kanalidan forward qilingan xabar (matn yoki rasm izoh bilan) */
+function forwarded(from: TgUser, content: { text: string } | { caption: string; photo: true }): Update {
+  const body =
+    "text" in content
+      ? { text: content.text }
+      : { caption: content.caption, photo: [{ file_id: "photo1", file_unique_id: "p1", width: 800, height: 600 }] };
+  return {
+    update_id: updateId++,
+    message: {
+      message_id: ++seq,
+      date: now(),
+      chat: chatOf(from),
+      from,
+      forward_origin: { type: "channel", date: now(), chat: { id: -100777, type: "channel", title: "Verda kanal" }, message_id: 55 },
+      ...body,
+    },
+  } as Update;
 }
 
 function callback(data: string, from: TgUser = AZIZ): Update {
@@ -594,6 +615,56 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(deletes).toHaveLength(1);
     expect(deletes[0].payload).toMatchObject({ chat_id: AZIZ.id, message_id: rec.telegramMessageId });
     await vi.waitFor(() => expect(calls.some((c) => c.method === "sendMessage" && textOf(c).includes("1 ta chatdan o'chirildi"))).toBe(true));
+  });
+
+  it("forward qilingan oddiy xabar broadcast: aynan nusxasi (copyMessage), tugmasiz yoki darslik tugmasi bilan", async () => {
+    await send(text("/start"), contact("+998901234567"), callback("p:qd"), text("/start", ADMIN));
+    // Tugma bosilmagan — forward qilingan matn tarqatishga olinmaydi
+    calls = [];
+    await send(forwarded(ADMIN, { text: "Kanal posti" }));
+    expect(calls.some((c) => buttons(c).some((b) => b.callback_data === "bc:c:-"))).toBe(false);
+
+    // 1) Matn, tugmasiz, hammaga
+    await send(callback("ap:bcast", ADMIN));
+    const post = forwarded(ADMIN, { text: "Yangi yil chegirmasi! 🎉" });
+    await send(post);
+    expect(hasButton(lastScreen(), "bc:c:-")).toBe(true);
+    expect(hasButton(lastScreen(), "bc:c:qd")).toBe(true);
+    calls = [];
+    await send(callback("bc:c:-", ADMIN));
+    const preview = calls.find((c) => c.method === "copyMessage")!;
+    expect(preview.payload).toMatchObject({ chat_id: ADMIN.id, from_chat_id: ADMIN.id, message_id: post.message!.message_id });
+    expect(preview.payload.reply_markup).toBeUndefined();
+    // Tugmasiz — «qiziqqanlar» (darslikka bog'liq) yo'q
+    expect(hasButton(lastScreen(), "bc:a:i")).toBe(false);
+    expect(hasButton(lastScreen(), "bc:a:a")).toBe(true);
+    await send(callback("bc:a:a", ADMIN));
+    calls = [];
+    await send(callback("bc:go:a", ADMIN));
+    await vi.waitFor(async () => expect((await prisma.broadcast.findFirstOrThrow()).status).toBe("completed"), { timeout: 10_000 });
+    const first = await prisma.broadcast.findFirstOrThrow();
+    expect(first).toMatchObject({ messageType: "text", text: "Yangi yil chegirmasi! 🎉", buttonData: null, copyMessageId: post.message!.message_id });
+    const toAziz = calls.filter((c) => c.payload.chat_id === AZIZ.id);
+    expect(toAziz.map((c) => c.method)).toEqual(["copyMessage"]);
+    expect(toAziz[0].payload).toMatchObject({ from_chat_id: ADMIN.id, message_id: post.message!.message_id });
+    expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
+    // Nusxa ham /ochir bilan o'chiriladi — xabar raqami saqlangan
+    expect(await prisma.broadcastRecipient.count({ where: { broadcastId: first.id, status: "sent", telegramMessageId: { not: null } } })).toBeGreaterThan(0);
+
+    // 2) Izohli rasm, «Qoidalar» tugmasi bilan, qiziqqanlarga
+    await send(text("/tarqat", ADMIN), forwarded(ADMIN, { caption: "Qoidalar kitobi", photo: true }));
+    calls = [];
+    await send(callback("bc:c:qd", ADMIN));
+    expect(hasButton(calls.find((c) => c.method === "copyMessage")!, "p:qd")).toBe(true);
+    await send(callback("bc:a:i", ADMIN));
+    expect(textOf(lastScreen())).toContain("1 kishi");
+    calls = [];
+    await send(callback("bc:go:i", ADMIN));
+    await vi.waitFor(async () => expect(await prisma.broadcast.count({ where: { status: "completed" } })).toBe(2), { timeout: 10_000 });
+    const photoTo = calls.filter((c) => c.method === "copyMessage" && c.payload.chat_id === AZIZ.id);
+    expect(photoTo).toHaveLength(1);
+    expect(hasButton(photoTo[0], "p:qd")).toBe(true);
+    expect(await prisma.broadcast.findFirstOrThrow({ orderBy: { id: "desc" } })).toMatchObject({ messageType: "photo", text: "Qoidalar kitobi" });
   });
 
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {

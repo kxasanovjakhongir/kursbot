@@ -575,6 +575,9 @@ model Broadcast {
   fileName       String?           @map("file_name")
   // Botdan yuborilgan dumaloq video (krujok): matndan oldin boradi
   videoNoteId    String?           @map("video_note_id")
+  // Botga yuborilgan / forward qilingan xabarning aynan nusxasi (copyMessage): manba chat va xabar
+  copyChatId     BigInt?           @map("copy_chat_id")
+  copyMessageId  Int?              @map("copy_message_id")
   // Matn ostidagi inline tugma (yozuvi va callback_data)
   buttonText     String?           @map("button_text")
   buttonData     String?           @map("button_data")

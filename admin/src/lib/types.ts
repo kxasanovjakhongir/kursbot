@@ -141,6 +141,8 @@ export interface Broadcast {
   id: number;
   /** Botdan yuborilgan krujokli broadcast */
   videoNoteId?: string | null;
+  /** Botga yuborilgan / forward qilingan xabarning aynan nusxasi */
+  copyMessageId?: number | null;
   messageType: MessageType;
   text: string | null;
   fileName: string | null;

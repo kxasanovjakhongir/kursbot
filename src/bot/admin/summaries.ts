@@ -45,7 +45,7 @@ Video: botga videoni yuboring va mahsulotni tanlang
 /delcard &lt;id&gt;, /cardon &lt;id&gt;, /cardoff &lt;id&gt;
 
 <b>Xabar tarqatish</b>
-/tarqat — oddiy yoki dumaloq videoni yuboring, ostidagi tugma qaysi darslikni ochishini, matnni va kimga borishini tanlang (dumaloq videoni /tarqatsiz ham yuborsa bo'ladi)
+/tarqat — keyin istalgan xabarni yuboring yoki forward qiling (matn, rasm, video, krujok, fayl, kanal posti): ostiga darslik tugmasi va kimga borishini tanlaysiz. Izohsiz video va krujokka matn yozasiz, qolganlari aynan nusxasi boradi
 /ochir — xato yuborilgan xabarni hammaning chatidan o'chirish (ro'yxatdan tanlanadi; yoki /ochir &lt;raqam&gt;)
 
 <b>Adminlar</b> (super admin)

@@ -22,7 +22,8 @@ export interface BroadcastMedia {
 }
 
 export interface CreateBroadcastInput {
-  messageType: BroadcastMessageType;
+  /** Nusxa (copy) bo'lsa — faqat panel tarixida ko'rinadigan tur, "other" ham bo'lishi mumkin */
+  messageType: MessageType;
   text: string | null;
   audience: BroadcastAudience;
   /** audience = specific: Telegram ID yoki @username lar */
@@ -38,6 +39,8 @@ export interface CreateBroadcastInput {
   videoNoteId?: string | null;
   /** Matn ostidagi inline tugma */
   button?: { text: string; data: string } | null;
+  /** Botga yuborilgan / forward qilingan xabarning aynan nusxasi (matn, rasm, fayl, ovoz...) — copyMessage */
+  copy?: { chatId: number; messageId: number } | null;
 }
 
 export class BroadcastInputError extends Error {}
@@ -168,12 +171,15 @@ export async function createBroadcast(api: Api, input: CreateBroadcastInput): Pr
   const existing = await prisma.broadcast.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) return { broadcast: existing, created: false, notFound: [] };
 
-  if (input.messageType === "text" && !input.text?.trim()) throw new BroadcastInputError("Xabar matni bo'sh");
-  if (input.messageType !== "text" && !input.media && !input.fileId) throw new BroadcastInputError("Fayl yuklanmagan");
+  if (!input.copy) {
+    if (input.messageType === "other") throw new BroadcastInputError("Xabar turi qo'llab-quvvatlanmaydi");
+    if (input.messageType === "text" && !input.text?.trim()) throw new BroadcastInputError("Xabar matni bo'sh");
+    if (input.messageType !== "text" && !input.media && !input.fileId) throw new BroadcastInputError("Fayl yuklanmagan");
+  }
 
   const { ids, notFound } = await resolveRecipientIds(input);
   if (ids.length === 0) throw new BroadcastInputError("Qabul qiluvchilar topilmadi");
-  const fileId = input.fileId ?? (input.media ? await uploadMedia(api, input.messageType, input.media) : null);
+  const fileId = input.fileId ?? (input.media && input.messageType !== "other" ? await uploadMedia(api, input.messageType, input.media) : null);
 
   const broadcast = await prisma.$transaction(async (tx) => {
     const b = await tx.broadcast.create({
@@ -183,6 +189,8 @@ export async function createBroadcast(api: Api, input: CreateBroadcastInput): Pr
         fileName: input.media?.fileName ?? null,
         fileId,
         videoNoteId: input.videoNoteId ?? null,
+        copyChatId: input.copy ? BigInt(input.copy.chatId) : null,
+        copyMessageId: input.copy?.messageId ?? null,
         buttonText: input.button?.text ?? null,
         buttonData: input.button?.data ?? null,
         audience: input.audience,
@@ -220,6 +228,12 @@ async function sendOne(
   user: { telegramId: bigint; firstName: string | null },
 ): Promise<{ messageId: number; fileId: string | null }> {
   const chatId = Number(user.telegramId);
+  const copyButton = b.buttonText && b.buttonData ? { inline_keyboard: [[{ text: b.buttonText, callback_data: b.buttonData }]] } : undefined;
+  if (b.copyChatId && b.copyMessageId) {
+    // Aynan nusxa: matn formati, rasm/fayl va izoh o'zgarmaydi; «forward» yozuvi yo'q — botning o'z xabari
+    const m = await api.copyMessage(chatId, Number(b.copyChatId), b.copyMessageId, copyButton ? { reply_markup: copyButton } : undefined);
+    return { messageId: m.message_id, fileId: null };
+  }
   // Ism qo'yilgach Telegram limitidan oshib ketmasin: matn 4096, izoh 1024 belgi
   const text = b.text ? personalize(b.text, user).slice(0, b.messageType === "text" ? 4096 : 1024) : null;
   const caption = text ?? undefined;
@@ -283,7 +297,7 @@ async function runBroadcast(api: Api, broadcastId: number): Promise<boolean> {
   let b = await prisma.broadcast.findUnique({ where: { id: broadcastId } });
   if (!b || b.status === "completed" || b.status === "failed") return true;
 
-  if (b.messageType !== "text" && !b.fileId && !mediaBuffers.has(b.id)) {
+  if (b.messageType !== "text" && !b.copyMessageId && !b.fileId && !mediaBuffers.has(b.id)) {
     // Server media yuklanmasdan qayta ishga tushgan — faylni qayta olishning iloji yo'q
     await prisma.broadcastRecipient.updateMany({
       where: { broadcastId, status: "pending" },

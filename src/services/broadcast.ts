@@ -418,3 +418,65 @@ export async function countRecipients(filter: AudienceFilter): Promise<{ count: 
   const { ids, notFound } = await resolveRecipientIds(filter);
   return { count: ids.length, notFound };
 }
+
+export interface RecallResult {
+  /** O'chirishga urinilgan xabarlar */
+  total: number;
+  deleted: number;
+  failed: number;
+}
+
+/** Xabar allaqachon yo'q (mijoz o'zi o'chirgan) — maqsadga erishilgan */
+const isGone = (err: unknown) => err instanceof GrammyError && err.error_code === 400 && /message to delete not found|MESSAGE_ID_INVALID/i.test(err.description);
+
+/**
+ * Xato yuborilgan broadcastni mijozlar chatidan o'chiradi. O'chirilganlarning xabar raqami tozalanadi — buyruqni
+ * qayta bersangiz, faqat o'chmay qolganlariga urinadi. Krujok bilan yuborilgan bo'lsa, krujokning o'zi emas,
+ * faqat unga ergashgan matn o'chadi (krujok xabarining raqami saqlanmagan).
+ */
+export async function recallBroadcast(api: Api, broadcastId: number): Promise<RecallResult> {
+  const b = await prisma.broadcast.findUnique({ where: { id: broadcastId }, select: { status: true } });
+  if (!b) throw new BroadcastInputError("Xabar topilmadi");
+  if (b.status === "pending" || b.status === "sending") throw new BroadcastInputError("Yuborish hali tugamagan — tugagach o'chiring");
+
+  const result: RecallResult = { total: 0, deleted: 0, failed: 0 };
+  let cursor = 0n;
+  for (;;) {
+    const batch = await prisma.broadcastRecipient.findMany({
+      where: { broadcastId, status: "sent", telegramMessageId: { not: null }, id: { gt: cursor } },
+      include: { user: { select: { telegramId: true } } },
+      orderBy: { id: "asc" },
+      take: BATCH_SIZE,
+    });
+    if (batch.length === 0) break;
+    cursor = batch[batch.length - 1].id;
+
+    for (const r of batch) {
+      result.total++;
+      let removed = false;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await api.deleteMessage(Number(r.user.telegramId), r.telegramMessageId!);
+          removed = true;
+          break;
+        } catch (err) {
+          if (err instanceof GrammyError && err.error_code === 429 && attempt < MAX_RETRIES_429) {
+            await sleep((err.parameters.retry_after ?? 5) * 1000);
+            continue;
+          }
+          removed = isGone(err);
+          if (!removed) logger.warn({ broadcastId, userId: r.userId.toString(), err: err instanceof Error ? err.message : String(err) }, "broadcast xabari o'chirilmadi");
+          break;
+        }
+      }
+      if (removed) {
+        result.deleted++;
+        await prisma.broadcastRecipient.update({ where: { id: r.id }, data: { telegramMessageId: null } });
+      } else {
+        result.failed++;
+      }
+      await sleep(SEND_INTERVAL_MS);
+    }
+  }
+  return result;
+}

@@ -573,6 +573,25 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(hasButton(toAziz[0], "p:qd")).toBe(true);
     expect(calls.some((c) => c.method === "forwardMessage")).toBe(false);
     expect(calls.some((c) => c.method === "sendVideo" && c.payload.chat_id === ADMIN.id)).toBe(false);
+
+    // Xato yuborilgan bo'lsa: /ochir → ro'yxatdan tanlash → tasdiq → odamning chatidan o'chadi
+    const bc = await prisma.broadcast.findFirstOrThrow();
+    const rec = await prisma.broadcastRecipient.findFirstOrThrow({ where: { broadcastId: bc.id, status: "sent" }, include: { user: true } });
+    expect(rec.telegramMessageId).not.toBeNull();
+    await send(text("/ochir", ADMIN));
+    expect(hasButton(lastScreen(), `bc:r:${bc.id}`)).toBe(true);
+    await send(callback(`bc:r:${bc.id}`, ADMIN));
+    expect(textOf(lastScreen())).toContain("chatidan o'chiriladi");
+    // Oddiy odam o'chira olmaydi
+    calls = [];
+    await send(callback(`bc:rd:${bc.id}`, AZIZ));
+    expect(calls.some((c) => c.method === "deleteMessage")).toBe(false);
+    await send(callback(`bc:rd:${bc.id}`, ADMIN), callback(`bc:rd:${bc.id}`, ADMIN));
+    await vi.waitFor(async () => expect(await prisma.broadcastRecipient.count({ where: { broadcastId: bc.id, telegramMessageId: { not: null } } })).toBe(0), { timeout: 10_000 });
+    const deletes = calls.filter((c) => c.method === "deleteMessage");
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0].payload).toMatchObject({ chat_id: AZIZ.id, message_id: rec.telegramMessageId });
+    await vi.waitFor(() => expect(calls.some((c) => c.method === "sendMessage" && textOf(c).includes("1 ta chatdan o'chirildi"))).toBe(true));
   });
 
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {

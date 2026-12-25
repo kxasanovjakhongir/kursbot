@@ -3,10 +3,12 @@ import type { BroadcastAudience } from "@prisma/client";
 import type { BotContext } from "../context";
 import { label } from "../../i18n";
 import { TtlMap } from "../../lib/ttlMap";
-import { escapeHtml } from "../../lib/format";
+import { escapeHtml, formatDateTime } from "../../lib/format";
+import { prisma } from "../../db";
+import { logger } from "../../lib/logger";
 import { can } from "../../services/permissions";
 import { audit } from "../../services/events";
-import { countRecipients, createBroadcast, enqueueBroadcast, personalize } from "../../services/broadcast";
+import { BroadcastInputError, countRecipients, createBroadcast, enqueueBroadcast, personalize, recallBroadcast } from "../../services/broadcast";
 import { getActiveProduct, listActiveProducts } from "../../services/products";
 import { displayCourseName } from "../../services/settings";
 import { CB } from "../ui/callbacks";
@@ -182,7 +184,7 @@ senders.callbackQuery(/^bc:go:(i|n|a)$/, async (ctx) => {
   });
   await audit(ctx.admin?.id ?? null, draft.kind === "video" ? "video_broadcast" : "note_broadcast", "broadcast", broadcast.id, null, { audience, total: broadcast.total });
   enqueueBroadcast(ctx.api);
-  await ctx.reply(`✅ Yuborish boshlandi: ${broadcast.total} kishi (#${broadcast.id}).\nNatija: kursbot.uz → Broadcast tarixi.`);
+  await ctx.reply(`✅ Yuborish boshlandi: ${broadcast.total} kishi (#${broadcast.id}).\nNatija: kursbot.uz → Broadcast tarixi.\nXato yuborgan bo'lsangiz — /ochir (hammadan o'chirib tashlaydi).`);
 });
 
 // «❌ Bekor qilish» — «Xabar tarqatish» yoqilgan bo'lsa ham o'chadi
@@ -192,4 +194,75 @@ senders.callbackQuery("bc:x", async (ctx) => {
   armed.take(ctx.from.id);
   await ctx.editMessageReplyMarkup().catch(() => undefined);
   await ctx.reply("❌ Bekor qilindi.");
+});
+
+// ---------- Xato yuborilgan xabarni hammadan o'chirish ----------
+
+const TYPE_LABEL: Record<string, string> = { video: "🎬 video", photo: "🖼 rasm", text: "💬 matn", document: "📄 fayl" };
+const recalling = new Set<number>();
+
+async function describe(id: number): Promise<{ line: string; deletable: number } | null> {
+  const b = await prisma.broadcast.findUnique({ where: { id } });
+  if (!b) return null;
+  const deletable = await prisma.broadcastRecipient.count({ where: { broadcastId: id, status: "sent", telegramMessageId: { not: null } } });
+  const type = b.videoNoteId ? "⭕️ krujok + matn" : (TYPE_LABEL[b.messageType] ?? b.messageType);
+  const text = b.text ? ` «${escapeHtml(b.text.replace(/\s+/g, " ").slice(0, 40))}»` : "";
+  return { line: `#${b.id} · ${type} · ${formatDateTime(b.createdAt)}${text}`, deletable };
+}
+
+// /ochir — oxirgi yuborilganlar ro'yxati; /ochir 9 — to'g'ridan-to'g'ri tasdiqlashga
+senders.command("ochir", async (ctx) => {
+  const arg = Number(String(ctx.match ?? "").replace("#", "").trim());
+  if (Number.isInteger(arg) && arg > 0) return confirmRecall(ctx, arg);
+  const last = await prisma.broadcast.findMany({ where: { status: { in: ["completed", "failed"] } }, orderBy: { id: "desc" }, take: 6, select: { id: true } });
+  const kb = new InlineKeyboard();
+  const lines: string[] = [];
+  for (const { id } of last) {
+    const d = await describe(id);
+    if (!d || d.deletable === 0) continue;
+    lines.push(`${d.line} — ${d.deletable} kishida`);
+    kb.text(`🗑 #${id}`, `bc:r:${id}`).row();
+  }
+  if (lines.length === 0) return void (await ctx.reply("O'chiriladigan yuborilgan xabar topilmadi."));
+  kb.text("❌ Yopish", "bc:x");
+  await ctx.reply(`🗑 <b>Qaysi xabarni hammadan o'chiramiz?</b>\n\n${lines.join("\n")}\n\nO'chirmoqchi bo'lganingiz raqamini bosing.`, { parse_mode: "HTML", reply_markup: kb });
+});
+
+async function confirmRecall(ctx: BotContext, id: number): Promise<void> {
+  const d = await describe(id);
+  if (!d) return void (await ctx.reply("Bunday xabar topilmadi."));
+  if (d.deletable === 0) return void (await ctx.reply(`${d.line}\n\nBu xabar o'chiriladigan chatlar qolmagan (allaqachon o'chirilgan yoki hech kimga yetmagan).`, { parse_mode: "HTML" }));
+  await ctx.reply(`🗑 ${d.line}\n\n<b>${d.deletable}</b> kishining chatidan o'chiriladi. Qaytarib bo'lmaydi.\n\nO'chirilsinmi?`, {
+    parse_mode: "HTML",
+    reply_markup: new InlineKeyboard().text("✅ Ha, o'chir", `bc:rd:${id}`).text("❌ Yo'q", "bc:x"),
+  });
+}
+
+senders.callbackQuery(/^bc:r:(\d{1,9})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  await confirmRecall(ctx, Number(ctx.match[1]));
+});
+
+senders.callbackQuery(/^bc:rd:(\d{1,9})$/, async (ctx) => {
+  await ctx.answerCallbackQuery();
+  const id = Number(ctx.match[1]);
+  await ctx.editMessageReplyMarkup().catch(() => undefined);
+  // Tugma ikki marta bosilsa ham bir vaqtda faqat bitta o'chirish ishlaydi
+  if (recalling.has(id)) return void (await ctx.reply("⏳ Bu xabar hozir o'chirilyapti."));
+  recalling.add(id);
+  const chatId = ctx.chat!.id;
+  const adminId = ctx.admin?.id ?? null;
+  await ctx.reply("🗑 O'chirish boshlandi. Odamlar ko'p bo'lsa, bir necha daqiqa ketadi — tugagach xabar beraman.");
+  void recallBroadcast(ctx.api, id)
+    .then(async (r) => {
+      await audit(adminId, "broadcast_recall", "broadcast", id, null, { ...r });
+      const left = r.failed ? `\n⚠️ ${r.failed} ta chatdan o'chmadi (masalan, botni bloklagan). Buyruqni qayta bersangiz, ularga yana urinadi.` : "";
+      await ctx.api.sendMessage(chatId, `✅ #${id}: ${r.deleted} ta chatdan o'chirildi.${left}`);
+    })
+    .catch(async (err) => {
+      logger.error({ err, broadcastId: id }, "broadcastni o'chirishda xato");
+      const msg = err instanceof BroadcastInputError ? err.message : "Kutilmagan xato — keyinroq qayta urinib ko'ring.";
+      await ctx.api.sendMessage(chatId, `❗️ ${msg}`).catch(() => undefined);
+    })
+    .finally(() => recalling.delete(id));
 });

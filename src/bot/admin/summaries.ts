@@ -46,6 +46,7 @@ Video: botga videoni yuboring va mahsulotni tanlang
 
 <b>Xabar tarqatish</b>
 /tarqat — oddiy yoki dumaloq videoni yuboring, ostidagi tugma qaysi darslikni ochishini, matnni va kimga borishini tanlang (dumaloq videoni /tarqatsiz ham yuborsa bo'ladi)
+/ochir — xato yuborilgan xabarni hammaning chatidan o'chirish (ro'yxatdan tanlanadi; yoki /ochir &lt;raqam&gt;)
 
 <b>Adminlar</b> (super admin)
 /admins, /addadmin &lt;telegram_id&gt; [super], /deladmin &lt;telegram_id&gt; — yoki 🛠 Admin panel → 👥 Adminlar (tugmalar bilan)

@@ -53,8 +53,10 @@ function fakeResult(method: string, payload: Record<string, unknown>): unknown {
     text: typeof payload.text === "string" ? payload.text : undefined,
   });
   switch (method) {
-    case "sendMessage":
     case "sendVideo":
+      // Haqiqiy Telegram javobidagidek: yuborilgan videoning file_id si qaytadi
+      return { ...message(), video: { file_id: String(payload.video), file_unique_id: "uv", width: 720, height: 1280, duration: 60 } };
+    case "sendMessage":
     case "sendPhoto":
     case "sendDocument":
       return message();

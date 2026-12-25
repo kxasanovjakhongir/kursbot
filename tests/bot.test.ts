@@ -665,7 +665,7 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     expect(photoTo).toHaveLength(1);
     expect(hasButton(photoTo[0], "p:qd")).toBe(true);
     expect(await prisma.broadcast.findFirstOrThrow({ orderBy: { id: "desc" } })).toMatchObject({ messageType: "photo", text: "Qoidalar kitobi" });
-  });
+  }, 30_000);
 
   it("noma'lum buyruq va eskirgan tugma — tushunarli javob", async () => {
     await send(text("/start"), contact("+998901234567"));

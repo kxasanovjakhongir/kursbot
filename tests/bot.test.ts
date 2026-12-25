@@ -659,7 +659,10 @@ describe.skipIf(!enabled)("bot oqimlari (integratsion)", () => {
     await send(callback("bc:a:i", ADMIN));
     expect(textOf(lastScreen())).toContain("1 kishi");
     calls = [];
-    await send(callback("bc:go:i", ADMIN));
+    // Haqiqiy Telegram'dagidek boshqa xabardagi tugma (bir xil xabar raqami — takroriy bosish deb hisoblanadi)
+    const go = callback("bc:go:i", ADMIN);
+    (go.callback_query!.message as { message_id: number }).message_id = 78;
+    await send(go);
     await vi.waitFor(async () => expect(await prisma.broadcast.count({ where: { status: "completed" } })).toBe(2), { timeout: 10_000 });
     const photoTo = calls.filter((c) => c.method === "copyMessage" && c.payload.chat_id === AZIZ.id);
     expect(photoTo).toHaveLength(1);

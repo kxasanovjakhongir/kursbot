@@ -8,12 +8,12 @@ import { getSettings } from "./settings";
 
 export type GrantWithProduct = AccessGrant & { product: Product };
 
-/** Link nomi (kanal sozlamalarida ko'rinadi): buyurtma raqami yoki «sinov» */
-function linkName(orderId: bigint | null, userTgId: bigint): string {
-  return `${orderId ? `#${orderId}` : "sinov"} u${userTgId}`.slice(0, 32);
+/** Link nomi (kanal sozlamalarida ko'rinadi): buyurtma raqami, «sinov» yoki «bepul» (umrbod ochilgan) */
+function linkName(orderId: bigint | null, userTgId: bigint, free = false): string {
+  return `${orderId ? `#${orderId}` : free ? "bepul" : "sinov"} u${userTgId}`.slice(0, 32);
 }
 
-async function createInviteLink(api: Api, product: Product, orderId: bigint | null, userTgId: bigint, until?: Date) {
+async function createInviteLink(api: Api, product: Product, orderId: bigint | null, userTgId: bigint, until?: Date, free = false) {
   if (!product.channelId) return null;
   const settings = await getSettings();
   let expire = Math.floor(Date.now() / 1000) + settings.invite_link_days * 86400;
@@ -23,7 +23,7 @@ async function createInviteLink(api: Api, product: Product, orderId: bigint | nu
   const link = await api.createChatInviteLink(Number(product.channelId), {
     creates_join_request: true,
     expire_date: expire,
-    name: linkName(orderId, userTgId),
+    name: linkName(orderId, userTgId, free),
   });
   return { url: link.invite_link, expiresAt: new Date(expire * 1000) };
 }
@@ -95,7 +95,8 @@ export async function refreshInviteLink(api: Api, grantId: bigint, userTgId: big
     await api.revokeChatInviteLink(Number(grant.product.channelId), grant.inviteLink).catch(() => undefined);
   }
   // Bot kanal huquqini yo'qotgan bo'lsa — null (mijozga "admin bilan bog'laning", adminlar xatoni panelda ko'radi)
-  const link = await createInviteLink(api, grant.product, grant.orderId, userTgId, grant.trial && grant.expiresAt ? grant.expiresAt : undefined).catch((err: unknown) => {
+  const until = grant.trial && grant.expiresAt ? grant.expiresAt : undefined;
+  const link = await createInviteLink(api, grant.product, grant.orderId, userTgId, until, !grant.trial && !grant.orderId).catch((err: unknown) => {
     logger.error({ err, grantId: grantId.toString(), productId: grant.productId }, "kanal linki yangilanmadi");
     return null;
   });
@@ -108,7 +109,7 @@ export async function refreshInviteLink(api: Api, grantId: bigint, userTgId: big
 }
 
 export type TrialResult =
-  | { kind: "ok"; grants: GrantWithProduct[]; expiresAt: Date }
+  | { kind: "ok"; grants: GrantWithProduct[]; expiresAt: Date | null }
   | { kind: "owned" }
   | { kind: "no_channel" };
 
@@ -116,11 +117,13 @@ export type TrialResult =
  * Sinov uchun ochish (admin panel): buyurtmasiz, `days` kunlik kirish. Har bir kanalga shaxsiy link —
  * qo'shilish so'rovi faqat shu odamdan qabul qilinadi (decideJoinRequest). Muddat tugasa processExpiredGrants
  * kanaldan chiqaradi. Sinov allaqachon bo'lsa — muddati yangilanadi.
+ * `days = null` — umrbod (bepul) ochish: kirish muddatsiz va sotib olingandek doimiy (trial emas).
  */
-export async function grantTrial(api: Api, user: User, product: Product, days: number): Promise<TrialResult> {
+export async function grantTrial(api: Api, user: User, product: Product, days: number | null): Promise<TrialResult> {
   const parts = (await componentProducts(product)).filter((p) => p.channelId);
   if (parts.length === 0) return { kind: "no_channel" };
-  const expiresAt = new Date(Date.now() + days * 86400_000);
+  const lifetime = days === null;
+  const expiresAt = lifetime ? null : new Date(Date.now() + days * 86400_000);
   const active = await prisma.accessGrant.findMany({ where: { userId: user.id, productId: { in: parts.map((p) => p.id) }, revokedAt: null } });
   if (parts.every((p) => active.some((g) => g.productId === p.id && !g.trial))) return { kind: "owned" };
 
@@ -130,13 +133,19 @@ export async function grantTrial(api: Api, user: User, product: Product, days: n
     if (existing && !existing.trial) continue; // bu qismi sotib olingan
     // Eski sinov linki bekor qilinadi — yangisi yangi muddat bilan
     if (existing?.inviteLink) await api.revokeChatInviteLink(Number(p.channelId), existing.inviteLink).catch(() => undefined);
-    const link = await createInviteLink(api, p, null, user.telegramId, expiresAt);
-    // Eslatma (3 kun oldin) sinov uchun kerak emas — darhol belgilanadi
-    const data = { inviteLink: link?.url ?? null, linkExpiresAt: link?.expiresAt ?? null, expiresAt, expiryRemindedAt: new Date() };
+    const link = await createInviteLink(api, p, null, user.telegramId, expiresAt ?? undefined, lifetime);
+    // Eslatma (3 kun oldin) sinov uchun kerak emas — darhol belgilanadi; umrbodda muddat yo'q
+    const data = {
+      inviteLink: link?.url ?? null,
+      linkExpiresAt: link?.expiresAt ?? null,
+      expiresAt,
+      expiryRemindedAt: lifetime ? null : new Date(),
+      trial: !lifetime,
+    };
     grants.push(
       existing
         ? await prisma.accessGrant.update({ where: { id: existing.id }, data, include: { product: true } })
-        : await prisma.accessGrant.create({ data: { ...data, userId: user.id, productId: p.id, trial: true }, include: { product: true } }),
+        : await prisma.accessGrant.create({ data: { ...data, userId: user.id, productId: p.id }, include: { product: true } }),
     );
   }
   return { kind: "ok", grants, expiresAt };

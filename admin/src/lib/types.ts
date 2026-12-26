@@ -106,6 +106,8 @@ export interface AccessGrant {
   revokeReason: GrantRevokeReason | null;
   /** Sinov kirishi (admin «Sinov uchun ochish») — sotib olinmagan */
   trial: boolean;
+  /** Buyurtma; null va trial=false — admin umrbod (bepul) ochgan */
+  orderId: string | null;
   createdAt: string;
   product: { title: string; channelId: string | null };
 }

@@ -65,7 +65,8 @@ const expirySchema = z
 const trialSchema = z
   .object({
     productId: z.number().int().positive(),
-    days: z.number().int().min(1, "Kamida 1 kun").max(7, "Sinov ko'pi bilan 7 kun"),
+    // null — umrbod (bepul ochish)
+    days: z.number().int().min(1, "Kamida 1 kun").max(7, "Sinov ko'pi bilan 7 kun").nullable(),
   })
   .strict();
 
@@ -328,7 +329,7 @@ export function telegramUsersRouter(rt: BotRuntime): Router {
     res.json({ delivered: !!sent, orderId: order.id.toString(), amount: order.amount, expiresAt: order.expiresAt, clickUrl, paymeUrl });
   });
 
-  // «Sinov uchun ochish»: o'ylab turgan mijozga 1–7 kunga kanal; link faqat shu odam uchun (qo'shilish so'rovi)
+  // «Bepul ochish»: o'ylab turgan mijozga 1–7 kunga (sinov) yoki umrbod kanal; link faqat shu odam uchun (qo'shilish so'rovi)
   r.post("/:id/trial", async (req, res) => {
     assertPermission(req, "users.manage");
     const { productId, days } = parseBody(trialSchema, req);
@@ -349,12 +350,17 @@ export function telegramUsersRouter(rt: BotRuntime): Router {
       links.length === 1
         ? [[{ text: await translate(lang, "approved_button"), url: links[0].inviteLink! }]]
         : await Promise.all(links.map(async (g) => [{ text: label(lang, "btn_join", { mahsulot: await displayCourseName(g.product.title) }), url: g.inviteLink! }]));
-    const text = await translate(lang, "trial_granted", { ism: user.firstName ?? "", mahsulot: name, muddat: formatDateTime(result.expiresAt) });
+    // Umrbod: matnda sinov / bepul / muddat haqida gap yo'q — «siz uchun to'liq ochildi»
+    const text = result.expiresAt
+      ? await translate(lang, "trial_granted", { ism: user.firstName ?? "", mahsulot: name, muddat: formatDateTime(result.expiresAt) })
+      : await translate(lang, "gift_granted", { ism: user.firstName ?? "", mahsulot: name });
     const sent = await notifyUser(rt.api, user, "success", text, { reply_markup: { inline_keyboard: buttons } });
     await logActivity(
       currentUser(req).id,
       "GRANT_TRIAL",
-      `Sinov uchun ochildi${sent ? "" : " (xabar yetkazilmadi)"}: ${user.telegramId}, ${product.title}, ${days} kun, ${formatDateTime(result.expiresAt)} gacha`,
+      result.expiresAt
+        ? `Sinov uchun ochildi${sent ? "" : " (xabar yetkazilmadi)"}: ${user.telegramId}, ${product.title}, ${days} kun, ${formatDateTime(result.expiresAt)} gacha`
+        : `Umrbod ochildi${sent ? "" : " (xabar yetkazilmadi)"}: ${user.telegramId}, ${product.title}`,
       clientIp(req),
     );
     res.json({ delivered: !!sent, expiresAt: result.expiresAt, links: links.map((g) => ({ title: g.product.title, url: g.inviteLink })) });

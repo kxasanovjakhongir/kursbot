@@ -80,6 +80,7 @@ export function UserGrants({ user, onChanged }: { user: TelegramUserDetail; onCh
               <span className={`text-sm font-medium ${g.revokedAt ? "text-gray-400" : "text-gray-900"}`}>{g.product.title}</span>
               <span className="flex shrink-0 gap-1">
                 {g.trial && <Badge tone="blue">Sinov</Badge>}
+                {!g.trial && !g.orderId && <Badge tone="blue">Bepul</Badge>}
                 {status(g)}
               </span>
             </div>

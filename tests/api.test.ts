@@ -855,4 +855,33 @@ describe.skipIf(!enabled)("admin API", () => {
     expect((await request(app).post(url).set(auth).send({ productId: product.id, days: 2 })).status).toBe(409);
     expect(await prisma.activityLog.count({ where: { action: "GRANT_TRIAL" } })).toBe(3);
   });
+
+  it("umrbod ochish: muddatsiz doimiy kirish, xabarda sinov / bepul / muddat yo'q", async () => {
+    const auth = { Authorization: `Bearer ${adminToken}` };
+    const product = await prisma.product.create({ data: { code: "umr4", title: "4 bosqich", price: 1_800_000, channelId: -1009n } });
+    const user = await prisma.user.create({ data: { telegramId: 7703n, firstName: "Vali" } });
+    const url = `/api/telegram-users/${user.id}/trial`;
+
+    // Avval sinov, keyin umrbod — o'sha kirish doimiyga aylanadi
+    await request(app).post(url).set(auth).send({ productId: product.id, days: 2 });
+    const res = await request(app).post(url).set(auth).send({ productId: product.id, days: null });
+    expect(res.status).toBe(200);
+    expect(res.body.expiresAt).toBeNull();
+    expect(res.body.links).toHaveLength(1);
+    expect(await prisma.accessGrant.count({ where: { userId: user.id } })).toBe(1);
+    const grant = await prisma.accessGrant.findFirstOrThrow({ where: { userId: user.id } });
+    expect(grant).toMatchObject({ trial: false, orderId: null, expiresAt: null, expiryRemindedAt: null, inviteLink: res.body.links[0].url });
+    expect((await checkOwnership(user.id, product)).kind).toBe("owned");
+
+    const note = await prisma.notification.findFirstOrThrow({ where: { userId: user.id, kind: "success" }, orderBy: { id: "desc" } });
+    expect(note.text).toContain("to'liq ochildi");
+    expect(note.text).not.toMatch(/sinov|bepul|gacha/i);
+
+    // Muddat yo'q — kanaldan chiqarilmaydi
+    kicked.length = 0;
+    await processExpiredGrants(fakeApi);
+    expect(kicked).not.toContain(7703);
+    expect((await decideJoinRequest(grant.inviteLink!, 7703n)).kind).toBe("approve");
+    expect((await request(app).post(url).set(auth).send({ productId: product.id, days: null })).status).toBe(409);
+  });
 });

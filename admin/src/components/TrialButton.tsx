@@ -8,14 +8,17 @@ import { PersonPicker, type PayProduct, type Person } from "./PayLinkButton";
 
 interface TrialResult {
   delivered: boolean;
-  expiresAt: string;
+  /** null — umrbod ochildi */
+  expiresAt: string | null;
   links: { title: string; url: string }[];
 }
 
 const DAY_CHOICES = [1, 2, 3, 5, 7];
 
 /**
- * «Sinov uchun ochish»: o'ylab turgan mijozga darslik kanali 1–7 kunga ochiladi.
+ * «Bepul ochish»: o'ylab turgan mijozga darslik kanali 1–7 kunga (sinov) yoki umrbod ochiladi.
+ * Umrbod — xabarda sinov / bepul / muddat haqida gap yo'q, kirish doimiy.
+ *
  * Bot shaxsiy havola yuboradi — kanalga faqat shu odam qabul qilinadi. Muddat tugasa bot uni kanaldan
  * chiqaradi va «Darslikni olaman» (to'lov) tugmasini yuboradi. Sotib olsa — kirish doimiyga aylanadi.
  */
@@ -25,7 +28,8 @@ export function TrialButton({ user, onSent }: { user?: Person; onSent?: () => vo
   const [person, setPerson] = useState<Person | null>(user ?? null);
   const [products, setProducts] = useState<PayProduct[]>([]);
   const [productId, setProductId] = useState<number | "">("");
-  const [days, setDays] = useState(2);
+  // null — umrbod
+  const [days, setDays] = useState<number | null>(2);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<TrialResult | null>(null);
 
@@ -48,7 +52,7 @@ export function TrialButton({ user, onSent }: { user?: Person; onSent?: () => vo
     try {
       const r = await api.post<TrialResult>(`/telegram-users/${person.id}/trial`, { productId, days });
       setResult(r.data);
-      if (r.data.delivered) toast.success("Sinov uchun ochildi — bot havolani yubordi");
+      if (r.data.delivered) toast.success(`${r.data.expiresAt ? "Sinov uchun" : "Umrbod"} ochildi — bot havolani yubordi`);
       else toast.error("Yetkazilmadi: foydalanuvchi botni bloklagan. Havolani o'zingiz yuboring");
       onSent?.();
     } catch (err) {
@@ -68,12 +72,12 @@ export function TrialButton({ user, onSent }: { user?: Person; onSent?: () => vo
   return (
     <>
       <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-        <Gift className="h-4 w-4" /> Sinov uchun ochish
+        <Gift className="h-4 w-4" /> Bepul ochish
       </Button>
       <Modal
         open={open}
         onClose={() => setOpen(false)}
-        title="Darslikni sinov uchun ochish"
+        title="Darslikni bepul ochish"
         footer={
           result ? (
             <Button onClick={() => setOpen(false)}>Yopish</Button>
@@ -92,7 +96,15 @@ export function TrialButton({ user, onSent }: { user?: Person; onSent?: () => vo
         {result ? (
           <div className="space-y-4 text-sm">
             <p className="text-gray-700">
-              Kirish <b>{fmtDateTime(result.expiresAt)}</b> gacha ochildi.{" "}
+              {result.expiresAt ? (
+                <>
+                  Kirish <b>{fmtDateTime(result.expiresAt)}</b> gacha ochildi.
+                </>
+              ) : (
+                <>
+                  Kirish <b>umrbod</b> ochildi.
+                </>
+              )}{" "}
               {result.delivered ? "Bot foydalanuvchiga kanal havolasini yubordi." : "Bot yetkaza olmadi — havolani o'zingiz yuboring."}
             </p>
             {result.links.map((l) => (
@@ -107,8 +119,8 @@ export function TrialButton({ user, onSent }: { user?: Person; onSent?: () => vo
               </div>
             ))}
             <p className="text-xs text-gray-500">
-              Havola faqat shu odam uchun: boshqa odam bossa ham kanalga qabul qilinmaydi. Muddat tugaganda bot uni kanaldan chiqaradi va sotib olish
-              tugmasini yuboradi.
+              Havola faqat shu odam uchun: boshqa odam bossa ham kanalga qabul qilinmaydi.
+              {result.expiresAt && " Muddat tugaganda bot uni kanaldan chiqaradi va sotib olish tugmasini yuboradi."}
             </p>
           </div>
         ) : (
@@ -138,11 +150,16 @@ export function TrialButton({ user, onSent }: { user?: Person; onSent?: () => vo
                     {d} kun
                   </Button>
                 ))}
+                <Button size="sm" variant={days === null ? "primary" : "secondary"} onClick={() => setDays(null)}>
+                  ♾ Umrbod
+                </Button>
               </div>
             </Field>
             <p className="text-xs text-gray-500">
-              Bot {person ? fullName(person) : "tanlangan odam"}ga yopiq kanalning shaxsiy havolasini yuboradi. {days} kundan keyin kanaldan avtomatik
-              chiqariladi va «Darslikni olaman» tugmasi boradi. Sotib olsa — kirish doimiy bo'lib qoladi.
+              Bot {person ? fullName(person) : "tanlangan odam"}ga yopiq kanalning shaxsiy havolasini yuboradi.{" "}
+              {days === null
+                ? "Kirish umrbod: xabarda «sinov», «bepul» yoki muddat yozilmaydi — «siz uchun darslik to'liq ochildi» deyiladi."
+                : `${days} kundan keyin kanaldan avtomatik chiqariladi va «Darslikni olaman» tugmasi boradi. Sotib olsa — kirish doimiy bo'lib qoladi.`}
             </p>
           </div>
         )}

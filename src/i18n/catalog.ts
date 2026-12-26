@@ -172,6 +172,7 @@ export const TEXT_GROUPS: TextGroup[] = [
       access_expired: { title: "Kirish muddati tugadi" },
       access_removed: { title: "Kanaldan chiqarildi" },
       trial_granted: { title: "Sinov uchun ochildi", vars: ["ism", "mahsulot", "muddat"], hint: "Admin panel → «Sinov uchun ochish». Ostida shaxsiy kanal havolasi tugmasi chiqadi" },
+      gift_granted: { title: "Umrbod ochildi", vars: ["ism", "mahsulot"], hint: "Admin panel → «Bepul ochish» → «Umrbod». Ostida shaxsiy kanal havolasi tugmasi chiqadi" },
       trial_expired: { title: "Sinov muddati tugadi", vars: ["mahsulot"], hint: "Ostida «Darslikni olaman» tugmasi — to'g'ridan-to'g'ri to'lov oynasiga" },
       access_extended: { title: "Kirish uzaytirildi" },
       access_unlimited: { title: "Kirish muddatsiz" },
